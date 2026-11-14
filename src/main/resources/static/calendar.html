@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion des absences - Calendrier</title>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- FullCalendar v6 CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            background-color: #f0f4f8;
+            color: #1e293b;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Top Navigation Bar */
+        .navbar {
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 0.75rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .navbar-left {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .brand-icon {
+            font-size: 1.35rem;
+        }
+
+        .team-selector {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 0.4rem 0.85rem;
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: #334155;
+            cursor: pointer;
+            outline: none;
+        }
+
+        .navbar-right {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+        }
+
+        .role-switch-container {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: #f1f5f9;
+            padding: 0.35rem 0.75rem;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            color: #475569;
+        }
+
+        .role-selector {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 0.25rem 0.5rem;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #0f172a;
+            cursor: pointer;
+        }
+
+        .user-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #1e293b;
+        }
+
+        .avatar {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: #0284c7;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+
+        /* Main Container */
+        .main-container {
+            flex: 1;
+            max-width: 1380px;
+            width: 100%;
+            margin: 1.5rem auto;
+            padding: 0 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        /* Sub-Header Toolbar */
+        .calendar-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .nav-buttons {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .btn-nav {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 0.5rem 1rem;
+            font-size: 0.88rem;
+            font-weight: 500;
+            color: #334155;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .btn-nav:hover {
+            background: #f8fafc;
+            border-color: #94a3b8;
+        }
+
+        .calendar-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .btn-export {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 0.5rem 1.15rem;
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: #334155;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            transition: all 0.15s ease;
+        }
+
+        .btn-export:hover {
+            background: #f8fafc;
+            border-color: #94a3b8;
+        }
+
+        /* Calendar Card Container */
+        .calendar-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 1.25rem;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+        }
+
+        /* FullCalendar Customizations to match Figma */
+        .fc {
+            font-size: 0.9rem;
+        }
+
+        .fc .fc-toolbar {
+            display: none; /* Hidden because we use our custom toolbar above */
+        }
+
+        .fc .fc-col-header-cell {
+            padding: 0.75rem 0;
+            background: #ffffff;
+            color: #475569;
+            font-weight: 600;
+            border-color: #e2e8f0;
+        }
+
+        .fc-theme-standard td, .fc-theme-standard th {
+            border-color: #e2e8f0;
+        }
+
+        .fc .fc-daygrid-day-number {
+            font-weight: 600;
+            color: #334155;
+            padding: 0.5rem;
+        }
+
+        /* Weekend Shading: Samedi & Dimanche (matching Figma) */
+        .fc .fc-day-sat, .fc .fc-day-sun {
+            background-color: #dae2eb !important;
+        }
+
+        /* Day Cell Height */
+        .fc .fc-daygrid-day-frame {
+            min-height: 105px;
+        }
+
+        /* Event Pills Styling matching Figma */
+        .fc-event {
+            border: none !important;
+            border-radius: 6px !important;
+            padding: 3px 6px !important;
+            font-size: 0.8rem !important;
+            font-weight: 600 !important;
+            margin: 2px 3px !important;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            cursor: pointer;
+        }
+
+        .fc-event-title {
+            color: #0f172a !important;
+        }
+
+        /* Legend at Bottom */
+        .legend-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 2rem;
+            padding: 1rem;
+            font-size: 0.88rem;
+            color: #475569;
+            font-weight: 500;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .dot-paid { background: #10B981; }
+        .dot-pending { background: #F59E0B; }
+        .dot-sickness { background: #8B5CF6; }
+        .dot-holiday { background: #EF4444; }
+    </style>
+</head>
+<body>
+
+    <!-- Top Navigation Bar -->
+    <header class="navbar">
+        <div class="navbar-left">
+            <div class="brand">
+                <span class="brand-icon">📅</span>
+                <span>Gestion des absences</span>
+            </div>
+            <select class="team-selector">
+                <option selected>Équipe Support</option>
+                <option>Équipe Développement</option>
+                <option>Équipe RH</option>
+            </select>
+        </div>
+
+        <div class="navbar-right">
+            <!-- Role Switcher for Testing Scenario 4 Privacy Rule -->
+            <div class="role-switch-container">
+                <span>Vue :</span>
+                <select id="roleSelector" class="role-selector" onchange="reloadCalendarEvents()">
+                    <option value="MANAGER" selected>Nadia (Manager / RH)</option>
+                    <option value="EMPLOYE">Léa (Collègue / Employé)</option>
+                </select>
+            </div>
+
+            <div class="user-badge">
+                <div class="avatar">N</div>
+                <span>Nadia (responsable)</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="main-container">
+
+        <!-- Sub-Header Toolbar (Figma Match) -->
+        <div class="calendar-toolbar">
+            <div class="nav-buttons">
+                <button class="btn-nav" onclick="calendar.prev(); updateTitle();">&lt; Précédent</button>
+                <button class="btn-nav" onclick="calendar.today(); updateTitle();">Aujourd'hui</button>
+                <button class="btn-nav" onclick="calendar.next(); updateTitle();">Suivant &gt;</button>
+            </div>
+
+            <h2 id="calendarHeaderTitle" class="calendar-title">Août 2027</h2>
+
+            <button class="btn-export" onclick="exportIcs()">
+                <span>📥</span>
+                <span>Exporter .ics</span>
+            </button>
+        </div>
+
+        <!-- FullCalendar Card -->
+        <div class="calendar-card">
+            <div id="calendar"></div>
+        </div>
+
+        <!-- Bottom Legend Bar (Figma Match) -->
+        <div class="legend-bar">
+            <div class="legend-item">
+                <span class="legend-dot dot-paid"></span>
+                <span>Congés payés</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-dot dot-pending"></span>
+                <span>En attente</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-dot dot-sickness"></span>
+                <span>Maladie</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-dot dot-holiday"></span>
+                <span>Jour Férié</span>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        let calendar;
+
+        // Mock data matching CalendarService for instant preview without backend/DB
+        function getMockEvents(role) {
+            const isManager = role === 'MANAGER';
+            return [
+                {
+                    id: 101,
+                    title: "Fête de la République",
+                    start: "2027-07-25",
+                    end: "2027-07-26",
+                    backgroundColor: "#FEE2E2",
+                    borderColor: "#FEE2E2",
+                    allDay: true
+                },
+                {
+                    id: 102,
+                    title: "Fête de la Femme (Férié)",
+                    start: "2027-08-13",
+                    end: "2027-08-14",
+                    backgroundColor: "#FEE2E2",
+                    borderColor: "#FEE2E2",
+                    allDay: true
+                },
+                {
+                    id: 1,
+                    title: "✔ Sonia - Congé Payé (16 - 20 Août)",
+                    start: "2027-08-16",
+                    end: "2027-08-21",
+                    backgroundColor: "#D1FAE5",
+                    borderColor: "#D1FAE5",
+                    allDay: false
+                },
+                {
+                    id: 2,
+                    title: isManager ? "● Paul: Maladie" : "● Paul: Absent",
+                    start: "2027-08-23",
+                    end: "2027-08-24",
+                    backgroundColor: "#EDE9FE",
+                    borderColor: "#EDE9FE",
+                    allDay: false
+                },
+                {
+                    id: 3,
+                    title: "🕒 Karim - En attente",
+                    start: "2027-08-24",
+                    end: "2027-08-25",
+                    backgroundColor: "#FEF3C7",
+                    borderColor: "#FEF3C7",
+                    allDay: false
+                },
+                {
+                    id: 4,
+                    title: "🕒 Karim - En attente",
+                    start: "2027-08-31",
+                    end: "2027-09-01",
+                    backgroundColor: "#FEF3C7",
+                    borderColor: "#FEF3C7",
+                    allDay: false
+                }
+            ];
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const calendarEl = document.getElementById('calendar');
+
+            calendar = new FullCalendar.Calendar(calendarEl, {
+                initialView: 'dayGridMonth',
+                initialDate: '2027-08-01',
+                locale: 'fr',
+                firstDay: 1,
+                headerToolbar: false,
+                height: 'auto',
+                events: function(fetchInfo, successCallback, failureCallback) {
+                    const currentRole = document.getElementById('roleSelector').value;
+                    
+                    // Try fetching from Spring Boot API first; fallback to local mock if server is off
+                    fetch('/api/calendar/events?role=' + currentRole)
+                        .then(response => {
+                            if (!response.ok) throw new Error("Network response not ok");
+                            return response.json();
+                        })
+                        .then(data => {
+                            const formatted = data.map(item => ({
+                                id: item.id,
+                                title: item.title,
+                                start: item.start,
+                                end: item.end,
+                                backgroundColor: item.color,
+                                borderColor: item.color,
+                                allDay: item.allDay
+                            }));
+                            successCallback(formatted);
+                        })
+                        .catch(err => {
+                            // Backend not reachable -> use local mock events!
+                            console.log("Loading offline preview events for role:", currentRole);
+                            successCallback(getMockEvents(currentRole));
+                        });
+                }
+            });
+
+            calendar.render();
+            updateTitle();
+        });
+
+        function updateTitle() {
+            if (calendar) {
+                const title = calendar.view.title;
+                document.getElementById('calendarHeaderTitle').innerText = 
+                    title.charAt(0).toUpperCase() + title.slice(1);
+            }
+        }
+
+        function reloadCalendarEvents() {
+            if (calendar) {
+                calendar.refetchEvents();
+            }
+        }
+
+        function exportIcs() {
+            alert("Export .ics : fonctionnalité prévue au Sprint 6 (RFC 5545).");
+        }
+    </script>
+</body>
+</html>
