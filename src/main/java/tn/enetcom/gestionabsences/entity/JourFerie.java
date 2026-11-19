@@ -7,18 +7,23 @@ import java.time.LocalDate;
 @Table(name = "jour_ferie")
 public class JourFerie {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
 
-    @Column(name = "date", nullable = false, unique = true)
-    private LocalDate date;
+	@Column(name = "date", nullable = false, unique = true)
+	private LocalDate date;
 
-    @Column(nullable = false)
-    private String libelle;
+	@Column(nullable = false)
+	private String libelle;
 
-    public JourFerie() {
-    }
+	public JourFerie() {
+	}
+
+	public JourFerie(LocalDate date, String libelle) {
+		this.date = date;
+		this.libelle = libelle;
+	}
 
 	public Long getId() {
 		return id;
@@ -45,4 +50,3 @@ public class JourFerie {
 	}
 
 }
-
