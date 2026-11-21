@@ -28,6 +28,8 @@ const paths = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   holiday: '<path d="M4 11h16v10H4zM12 11v10M4 15h16"/><path d="M7 7c-2 0-3-1-3-2s1-2 2-2c2 0 6 4 6 8M17 7c2 0 3-1 3-2s-1-2-2-2c-2 0-6 4-6 8"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>',
 }
 
 export function icon(name, size = 18, className = '') {

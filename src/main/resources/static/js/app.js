@@ -16,7 +16,7 @@ const routes = [
   ['/approvals', 'Demandes', 'clipboard', ['hr'], approvalsPage],
   ['/new', 'Saisir une absence', 'plus', ['hr'], newRequestPage],
   ['/my-calendar', 'Mon calendrier', 'calendar', ['employee', 'manager'], () => calendarPage(true)],
-  ['/calendar', "Calendrier d'équipe", 'calendar', ['manager', 'hr'], () => calendarPage(false)],
+  ['/calendar', "Calendrier d'équipe", 'calendar', ['employee', 'manager', 'hr'], () => calendarPage(false)],
   ['/optimize', 'Optimisation', 'wand', ['manager'], optimizationPage],
   ['/stats', 'Statistiques', 'chart', ['manager', 'hr'], statsPage],
   ['/employees', 'Employés', 'users', ['hr'], employeesPage, 'Administration'],
