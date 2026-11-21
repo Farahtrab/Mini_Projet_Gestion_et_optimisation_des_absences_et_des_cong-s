@@ -21,25 +21,35 @@ public class CalendarController {
     }
 
     /**
-     * Serves the main interactive calendar web page.
+     * Serves the main team calendar web page.
      * Accessible at: http://localhost:8080/calendar
      */
     @GetMapping("/calendar")
     public String showCalendarPage() {
+        return "forward:/pages/calendrier-equipe.html";
+    }
+
+    /**
+     * Serves the standalone FullCalendar page (from Sprint 2).
+     * Accessible at: http://localhost:8080/fullcalendar
+     */
+    @GetMapping("/fullcalendar")
+    public String showFullCalendarPage() {
         return "forward:/calendar.html";
     }
 
     /**
-     * REST API endpoint consumed by the FullCalendar JavaScript library.
+     * REST API endpoint consumed by the calendar JavaScript library.
      * Returns the list of leave events and public holidays as JSON.
      * 
-     * Example: GET /api/calendar/events?role=EMPLOYE
+     * Example: GET /api/calendar/events?teamId=1&role=EMPLOYE
      * Example: GET /api/calendar/events?role=MANAGER
      */
     @GetMapping("/api/calendar/events")
     @ResponseBody
     public List<CalendarEventDto> getCalendarEvents(
+            @RequestParam(name = "teamId", required = false) Long teamId,
             @RequestParam(name = "role", defaultValue = "EMPLOYE") String role) {
-        return calendarService.getCalendarEvents(role);
+        return calendarService.getCalendarEvents(teamId, role);
     }
 }

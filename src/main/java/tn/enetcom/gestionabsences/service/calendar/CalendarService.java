@@ -16,22 +16,30 @@ public class CalendarService {
     public static final String COLOR_PENDING = "#FEF3C7";         // Soft Amber
 
     /**
-     * Retrieves calendar events (public holidays + absences) formatted for FullCalendar.
-     * Applies privacy filtering based on the viewer's role.
+     * Retrieves calendar events (public holidays + absences) formatted for the calendar.
+     * Applies privacy filtering based on the viewer's role and filters by team.
      *
+     * @param teamId The team identifier (null for all / default team)
      * @param role The role of the connected user ("EMPLOYE", "MANAGER", "RH")
-     * @return List of CalendarEventDto objects ready for FullCalendar
+     * @return List of CalendarEventDto objects ready for calendar
      */
-    public List<CalendarEventDto> getCalendarEvents(String role) {
+    public List<CalendarEventDto> getCalendarEvents(Long teamId, String role) {
         List<CalendarEventDto> events = new ArrayList<>();
 
         // 1. Tunisian Public Holidays (Scenario 1 & Figma)
         events.addAll(getTunisianHolidays());
 
         // 2. Team Absences (Scenario 5, Scenario 4, Figma) with privacy rules applied
-        events.addAll(getTeamLeaves(role));
+        events.addAll(getTeamLeaves(teamId, role));
 
         return events;
+    }
+
+    /**
+     * Backward-compatible overload without teamId.
+     */
+    public List<CalendarEventDto> getCalendarEvents(String role) {
+        return getCalendarEvents(null, role);
     }
 
     /**
@@ -67,8 +75,14 @@ public class CalendarService {
      * Returns leave requests matching the Figma mockup and test scenarios.
      * Privacy rule: Peers see "Absent", Managers/RH see the full reason ("Maladie").
      */
-    private List<CalendarEventDto> getTeamLeaves(String role) {
+    private List<CalendarEventDto> getTeamLeaves(Long teamId, String role) {
         List<CalendarEventDto> leaves = new ArrayList<>();
+
+        // If filtering by another team than Support (id = 1), return empty
+        if (teamId != null && teamId != 1L) {
+            return leaves;
+        }
+
         boolean isPrivileged = "MANAGER".equalsIgnoreCase(role) || "RH".equalsIgnoreCase(role);
 
         // 1. Sonia - Congé Payé (16 - 20 Août 2027) - Result of Scenario 5 optimization
