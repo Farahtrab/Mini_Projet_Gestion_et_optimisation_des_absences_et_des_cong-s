@@ -7,7 +7,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 @Configuration
 public class SecurityConfig {
 
@@ -21,17 +23,44 @@ public class SecurityConfig {
         http
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/css/**", "/js/**", "/login.html", "/acces-refuse.html").permitAll()
-                .requestMatchers("/rh/**").hasRole("RH")
-                .requestMatchers("/manager/**").hasAnyRole("MANAGER", "RH")
+                .requestMatchers("/login.html", "/acces-refuse.html",
+                                 "/css/**", "/js/**", "/favicon.png").permitAll()
+
+                .requestMatchers("/pages/employes.html", "/pages/equipes.html",
+                                 "/pages/jours-feries.html", "/pages/journal.html").hasRole("RH")
+
+                .requestMatchers("/pages/optimisation.html").hasRole("MANAGER")
+
+                .requestMatchers("/pages/validations.html", "/pages/statistiques.html",
+                                 "/pages/calendrier-equipe.html").hasAnyRole("MANAGER", "RH")
+
+                .requestMatchers("/pages/mes-demandes.html",
+                                 "/pages/mon-calendrier.html").hasAnyRole("EMPLOYE", "MANAGER")
+
+                .requestMatchers(HttpMethod.GET, "/api/equipes/**", "/api/jours-feries/**").authenticated()
+                .requestMatchers("/api/utilisateurs/**", "/api/equipes/**",
+                                 "/api/jours-feries/**", "/api/journal/**").hasRole("RH")
+                .requestMatchers("/api/optimisation/**").hasRole("MANAGER")
+                .requestMatchers("/api/statistiques/**").hasAnyRole("MANAGER", "RH")
+
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login.html")
                 .loginProcessingUrl("/login")
-                .defaultSuccessUrl("/accueil.html", true)
+                .defaultSuccessUrl("/index.html", true)
                 .failureUrl("/login.html?error")
                 .permitAll())
-            .exceptionHandling(e -> e.accessDeniedPage("/acces-refuse.html"))
+            .exceptionHandling(e -> e
+                .defaultAuthenticationEntryPointFor(
+                    new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                    request -> request.getRequestURI().startsWith("/api/"))
+                .accessDeniedHandler((request, response, ex) -> {
+                    if (request.getRequestURI().startsWith("/api/")) {
+                        response.sendError(403);
+                    } else {
+                        response.sendRedirect("/acces-refuse.html");
+                    }
+                }))
             .logout(logout -> logout
                 .logoutUrl("/logout")
                 .logoutSuccessUrl("/login.html"));
