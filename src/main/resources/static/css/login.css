@@ -1,0 +1,44 @@
+body {
+  font-family: Arial, sans-serif;
+  background: #f2f4f8;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+.carte {
+  background: #fff;
+  padding: 32px;
+  border-radius: 10px;
+  width: 100%;
+  max-width: 360px;
+  box-shadow: 0 2px 12px rgba(0,0,0,.1);
+}
+h1 { font-size: 1.3rem; margin-top: 0; text-align: center; }
+label { display: block; margin: 14px 0 4px; font-size: .9rem; }
+input {
+  width: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+button {
+  width: 100%;
+  margin-top: 20px;
+  padding: 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #2d5be3;
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.erreur {
+  background: #fdecea;
+  color: #b42318;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: .9rem;
+}
