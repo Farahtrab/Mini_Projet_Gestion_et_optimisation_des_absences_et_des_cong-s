@@ -1,8 +1,13 @@
 package tn.enetcom.gestionabsences.service;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import tn.enetcom.gestionabsences.entity.Demande;
 import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
@@ -42,11 +47,17 @@ public class DemandeService {
         return demandeRepository.findByEmployeId(employeId);
     }
 
+<<<<<<< HEAD
     // Enregistrer une demande avec contrôle du justificatif (Tâche M4) et
     // vérification de l'employé
+=======
+    // Enregistrer une demande avec toutes les validations de gestion
+>>>>>>> 294fa86 (feat(binome-b): regles RG-02, RG-07, RG-05 et tests unitaires)
     public Demande ajouterDemande(Demande demande) {
+        // RG-03 : Contrôle obligatoire du justificatif
         validerJustificatif(demande);
 
+<<<<<<< HEAD
         if (demande.getEmploye() != null && demande.getEmploye().getId() != null) {
             Long employeId = demande.getEmploye().getId();
             Employe employeExistant = employeRepository.findById(employeId)
@@ -54,12 +65,50 @@ public class DemandeService {
                             "Employé ID " + employeId + " introuvable dans la base de données. " +
                                     "Veuillez exécuter le script sql/data-scenario1.sql dans MySQL pour insérer les employés de test."));
             demande.setEmploye(employeExistant);
+=======
+        // Barrière Employé : Vérification de l'employé
+        if (demande.getEmploye() == null || demande.getEmploye().getId() == null) {
+            throw new IllegalArgumentException("L'employé est obligatoire pour enregistrer une demande.");
+        }
+        Long employeId = demande.getEmploye().getId();
+        Employe employeExistant = employeRepository.findById(employeId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Employé ID " + employeId + " introuvable dans la base de données. " +
+                                "Veuillez exécuter le script sql/data-scenario1.sql dans MySQL pour insérer les employés de test."));
+        demande.setEmploye(employeExistant);
+
+        // RG-02 : Règle du délai de prévenance (7 jours pour les congés payés)
+        if (demande.getType() == TypeAbsence.CONGE_PAYE && demande.getDateDebut() != null) {
+            if (demande.getDateDebut().isBefore(LocalDate.now().plusDays(7))) {
+                throw new IllegalArgumentException("Le délai de prévenance pour un congé payé est de 7 jours minimum.");
+            }
+        }
+
+        // RG-07 : Durée maximale consécutive (15 jours ouvrés pour un congé payé)
+        if (demande.getType() == TypeAbsence.CONGE_PAYE && demande.getDuree() != null) {
+            if (demande.getDuree().compareTo(BigDecimal.valueOf(15)) > 0) {
+                throw new IllegalArgumentException(
+                        "La durée consécutive maximale pour un congé payé est de 15 jours ouvrés.");
+            }
+        }
+
+        // RG-05 : Vérification du solde disponible (uniquement pour un congé payé)
+        if (demande.getType() == TypeAbsence.CONGE_PAYE
+                && demande.getEmploye().getSoldeConge() != null
+                && demande.getDuree() != null) {
+
+            if (demande.getDuree().compareTo(demande.getEmploye().getSoldeConge()) > 0) {
+                throw new IllegalArgumentException(
+                        "Solde insuffisant : vous disposez de " + demande.getEmploye().getSoldeConge() +
+                                " jours, durée demandée : " + demande.getDuree() + " jours.");
+            }
+>>>>>>> 294fa86 (feat(binome-b): regles RG-02, RG-07, RG-05 et tests unitaires)
         }
 
         return demandeRepository.save(demande);
     }
 
-    // Annuler une demande (Sprint 3 - Scénario 2 : Karim annule sa demande)
+    // RG-06 : Annuler une demande (Scénario 2 : Karim annule sa demande)
     public Demande annulerDemande(Long id) {
         Demande demande = getDemandeById(id);
 
@@ -70,14 +119,39 @@ public class DemandeService {
             throw new IllegalArgumentException("Une demande refusée ne peut pas être annulée.");
         }
 
-        // Sprint 3 - Scénario 2 : la demande était EN_ATTENTE.
-        // Une demande annulée ne retire rien du solde de l'employé (le solde reste
-        // intact).
+        // RG-06 : Rétablissement du solde si la demande était approuvée
+        if (demande.getStatut() == StatutDemande.APPROUVEE
+                && demande.getType() == TypeAbsence.CONGE_PAYE
+                && demande.getDuree() != null
+                && demande.getEmploye() != null) {
+            Employe employe = demande.getEmploye();
+            employe.setSoldeConge(employe.getSoldeConge().add(demande.getDuree()));
+            employeRepository.save(employe);
+        }
         demande.setStatut(StatutDemande.ANNULEE);
         return demandeRepository.save(demande);
     }
 
-    // Contrôle obligatoire du justificatif (Scénario 4)
+    // RG-05 : Approbation de la demande et décompte du solde
+    public Demande approuverDemande(Long id) {
+        Demande demande = getDemandeById(id);
+
+        // Mettre à jour le statut et la date de décision
+        demande.setStatut(StatutDemande.APPROUVEE);
+        demande.setDateDecision(LocalDateTime.now());
+
+        // Décompter du solde uniquement si c'est un congé payé
+        if (demande.getType() == TypeAbsence.CONGE_PAYE && demande.getDuree() != null) {
+            Employe employe = demande.getEmploye();
+            BigDecimal nouveauSolde = employe.getSoldeConge().subtract(demande.getDuree());
+            employe.setSoldeConge(nouveauSolde);
+            employeRepository.save(employe);
+        }
+
+        return demandeRepository.save(demande);
+    }
+
+    // RG-03 : Contrôle obligatoire du justificatif (Scénario 4)
     private void validerJustificatif(Demande demande) {
         if (demande.getType() == null) {
             throw new IllegalArgumentException("Le type d'absence est obligatoire.");

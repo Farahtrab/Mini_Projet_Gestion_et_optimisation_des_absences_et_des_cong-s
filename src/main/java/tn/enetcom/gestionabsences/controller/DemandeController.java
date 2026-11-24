@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -36,7 +37,7 @@ public class DemandeController {
         this.jourOuvreService = jourOuvreService;
     }
 
-    // 1. Endpoint : Calculer automatiquement les jours ouvrés entre deux dates
+    // Endpoint : Calculer automatiquement les jours ouvrés entre deux dates
     // Appelé en direct par le JavaScript quand l'employé sélectionne ses dates
     @GetMapping("/calculer-duree")
     public ResponseEntity<Integer> calculerDuree(
@@ -48,21 +49,21 @@ public class DemandeController {
         return ResponseEntity.ok(nbJours);
     }
 
-    // 2. Endpoint : Consulter toutes les demandes
+    // Endpoint : Consulter toutes les demandes
     @GetMapping
     public ResponseEntity<List<Demande>> listerDemandes() {
         List<Demande> demandes = demandeService.getAllDemandes();
         return ResponseEntity.ok(demandes);
     }
 
-    // 3. Endpoint : Consulter une demande spécifique par son ID
+    // Endpoint : Consulter une demande spécifique par son ID
     @GetMapping("/{id}")
     public ResponseEntity<Demande> getDemandeParId(@PathVariable Long id) {
         Demande demande = demandeService.getDemandeById(id);
         return ResponseEntity.ok(demande);
     }
 
-    // 4. Endpoint : Enregistrer une nouvelle demande d'absence
+    // Endpoint : Enregistrer une nouvelle demande d'absence
     @PostMapping
     public ResponseEntity<?> creerDemande(@RequestBody Demande demande) {
         try {
@@ -88,14 +89,14 @@ public class DemandeController {
         }
     }
 
-    // 5. Endpoint : Consulter les demandes d'un employé (Écran "Mes demandes")
+    // Endpoint : Consulter les demandes d'un employé (Écran "Mes demandes")
     @GetMapping("/employe/{employeId}")
     public ResponseEntity<List<Demande>> getDemandesParEmploye(@PathVariable Long employeId) {
         List<Demande> demandes = demandeService.getDemandesByEmploye(employeId);
         return ResponseEntity.ok(demandes);
     }
 
-    // 6. Endpoint : Annuler une demande (Scénario 2 : Karim annule sa demande)
+    // Endpoint : Annuler une demande (Scénario 2 : Karim annule sa demande)
     @PatchMapping("/{id}/annuler")
     public ResponseEntity<?> annulerDemande(@PathVariable Long id) {
         try {
@@ -103,6 +104,23 @@ public class DemandeController {
             return ResponseEntity.ok(demandeAnnulee);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Erreur lors de l'annulation : " + e.getMessage());
+        }
+    }
+
+    // Endpoint : Approuver une demande et décompter le solde (Manager / RH)
+    @PutMapping("/{id}/approuver")
+    public ResponseEntity<?> approuverDemande(@PathVariable Long id) {
+        try {
+            Demande demandeApprouvee = demandeService.approuverDemande(id);
+            return ResponseEntity.ok(demandeApprouvee);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Erreur lors de l'approbation : " + e.getMessage());
         }
     }
 }

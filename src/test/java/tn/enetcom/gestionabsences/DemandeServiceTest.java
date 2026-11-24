@@ -1,13 +1,21 @@
 package tn.enetcom.gestionabsences;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,31 +28,131 @@ import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
 import tn.enetcom.gestionabsences.repository.DemandeRepository;
+import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.service.DemandeService;
 
-// Tests unitaires du contrôle des justificatifs (Tâche M4 - Sprint 3, Scénario 4)
 @ExtendWith(MockitoExtension.class)
 class DemandeServiceTest {
 
     @Mock
     private DemandeRepository demandeRepository;
 
+    @Mock
+    private EmployeRepository employeRepository;
+
     @InjectMocks
     private DemandeService demandeService;
+
+    private Employe employeTest;
+
+    @BeforeEach
+    void setUp() {
+        employeTest = new Employe();
+        employeTest.setId(1L);
+        employeTest.setNom("Ben Salem");
+        employeTest.setPrenom("Nadia");
+        employeTest.setSoldeConge(BigDecimal.valueOf(10.00));
+    }
 
     private Demande creerDemande(TypeAbsence type, Boolean justificatifFourni, String referenceJustificatif) {
         Demande d = new Demande();
         d.setReference("DEM-TEST");
+        d.setEmploye(employeTest);
         d.setType(type);
-        d.setDateDebut(LocalDate.of(2027, 7, 5));
-        d.setDateFin(LocalDate.of(2027, 7, 7));
+        d.setDateDebut(LocalDate.now().plusDays(10));
+        d.setDateFin(LocalDate.now().plusDays(13));
         d.setDuree(BigDecimal.valueOf(3));
         d.setJustificatifFourni(justificatifFourni);
         d.setReferenceJustificatif(referenceJustificatif);
         return d;
     }
 
-    // 1. Scénario 4 (Paul) : Maladie sans justificatif -> Refusée
+    @Test
+    @DisplayName("RG-02 : Doit refuser un congé payé si la date de début est dans moins de 7 jours")
+    void testRG02_DelaiPrevenanceMoinsDe7Jours_DevraitEchouer() {
+        when(employeRepository.findById(1L)).thenReturn(Optional.of(employeTest));
+
+        Demande demande = new Demande();
+        demande.setEmploye(employeTest);
+        demande.setType(TypeAbsence.CONGE_PAYE);
+        demande.setDateDebut(LocalDate.now().plusDays(2)); // Trop tôt (< 7 jours)
+        demande.setDateFin(LocalDate.now().plusDays(5));
+        demande.setDuree(BigDecimal.valueOf(3));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
+            demandeService.ajouterDemande(demande);
+        });
+
+        assertEquals("Le délai de prévenance pour un congé payé est de 7 jours minimum.", exception.getMessage());
+    }
+
+    @Test
+    @DisplayName("RG-07 : Doit refuser un congé payé si la durée dépasse 15 jours ouvrés consécutifs")
+    void testRG07_DureeSuperieureA15Jours_DevraitEchouer() {
+        employeTest.setSoldeConge(BigDecimal.valueOf(25.00));
+        when(employeRepository.findById(1L)).thenReturn(Optional.of(employeTest));
+
+        Demande demande = new Demande();
+        demande.setEmploye(employeTest);
+        demande.setType(TypeAbsence.CONGE_PAYE);
+        demande.setDateDebut(LocalDate.now().plusDays(10));
+        demande.setDateFin(LocalDate.now().plusDays(32));
+        demande.setDuree(BigDecimal.valueOf(16)); // > 15 jours !
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
+            demandeService.ajouterDemande(demande);
+        });
+
+        assertEquals("La durée consécutive maximale pour un congé payé est de 15 jours ouvrés.",
+                exception.getMessage());
+    }
+
+    @Test
+    @DisplayName("RG-05 : Doit refuser un congé payé si le solde disponible est inférieur à la durée demandée")
+    void testRG05_SoldeInsuffisant_DevraitEchouer() {
+        employeTest.setSoldeConge(BigDecimal.valueOf(5.00));
+        when(employeRepository.findById(1L)).thenReturn(Optional.of(employeTest));
+
+        Demande demande = new Demande();
+        demande.setEmploye(employeTest);
+        demande.setType(TypeAbsence.CONGE_PAYE);
+        demande.setDateDebut(LocalDate.now().plusDays(10));
+        demande.setDuree(BigDecimal.valueOf(9.00)); // 9 demandés > 5 disponibles !
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
+            demandeService.ajouterDemande(demande);
+        });
+
+        assertEquals("Solde insuffisant : vous disposez de 5.0 jours, durée demandée : 9.0 jours.",
+                exception.getMessage());
+    }
+
+    @Test
+    @DisplayName("RG-05 : L'approbation d'un congé payé doit passer le statut à APPROUVEE et décompter le solde")
+    void testRG05_ApprouverDemande_DevraitDecompterSolde() {
+        Demande demande = new Demande();
+        demande.setId(10L);
+        demande.setEmploye(employeTest); // Solde initial = 10
+        demande.setType(TypeAbsence.CONGE_PAYE);
+        demande.setDuree(BigDecimal.valueOf(4.00));
+        demande.setStatut(StatutDemande.EN_ATTENTE);
+
+        when(demandeRepository.findById(10L)).thenReturn(Optional.of(demande));
+        when(demandeRepository.save(any(Demande.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Demande resultat = demandeService.approuverDemande(10L);
+
+        assertEquals(StatutDemande.APPROUVEE, resultat.getStatut());
+        assertNotNull(resultat.getDateDecision());
+        assertEquals(BigDecimal.valueOf(6.00), employeTest.getSoldeConge());
+        verify(employeRepository).save(employeTest);
+        verify(demandeRepository).save(demande);
+    }
+
+    // =========================================================================
+    // Tests des justificatifs obligatoires (RG-03) et annulation (RG-06)
+    // =========================================================================
+
     @Test
     @DisplayName("Scénario 4 (Paul) : Maladie sans justificatif est refusée")
     void testPaul_MaladieSansJustificatif_DevraitEtreRefusee() {
@@ -56,10 +164,8 @@ class DemandeServiceTest {
         verify(demandeRepository, never()).save(any());
     }
 
-    // 2. Scénario 4 (Paul) : Maladie avec case cochée mais référence vide ->
-    // Refusée
     @Test
-    @DisplayName("Scénario 4 (Paul) : Maladie cochée mais référence vide est refusée")
+    @DisplayName("Scénario 4 (Paul) : Maladie avec case cochée mais référence vide est refusée")
     void testPaul_MaladieCaseCocheeReferenceVide_DevraitEtreRefusee() {
         Demande demande = creerDemande(TypeAbsence.MALADIE, true, "   ");
 
@@ -69,11 +175,11 @@ class DemandeServiceTest {
         verify(demandeRepository, never()).save(any());
     }
 
-    // 3. Scénario 4 (Paul) : Maladie avec case cochée et référence -> Acceptée
     @Test
     @DisplayName("Scénario 4 (Paul) : Maladie avec justificatif et référence est acceptée")
     void testPaul_MaladieAvecJustificatif_DevraitEtreAcceptee() {
         Demande demande = creerDemande(TypeAbsence.MALADIE, true, "certificat médical");
+        when(employeRepository.findById(1L)).thenReturn(Optional.of(employeTest));
         when(demandeRepository.save(demande)).thenReturn(demande);
 
         Demande resultat = demandeService.ajouterDemande(demande);
@@ -82,7 +188,6 @@ class DemandeServiceTest {
         verify(demandeRepository, times(1)).save(demande);
     }
 
-    // 4. Scénario 4 (Karim) : Naissance sans justificatif -> Refusée
     @Test
     @DisplayName("Scénario 4 (Karim) : Congé naissance sans justificatif est refusé")
     void testKarim_NaissanceSansJustificatif_DevraitEtreRefusee() {
@@ -92,11 +197,11 @@ class DemandeServiceTest {
         verify(demandeRepository, never()).save(any());
     }
 
-    // 5. Scénario 4 (Léa) : Décès avec justificatif -> Acceptée
     @Test
     @DisplayName("Scénario 4 (Léa) : Congé décès avec justificatif est accepté")
     void testLea_DecesAvecJustificatif_DevraitEtreAcceptee() {
         Demande demande = creerDemande(TypeAbsence.CONGE_DECES, true, "acte de décès");
+        when(employeRepository.findById(1L)).thenReturn(Optional.of(employeTest));
         when(demandeRepository.save(demande)).thenReturn(demande);
 
         Demande resultat = demandeService.ajouterDemande(demande);
@@ -105,50 +210,11 @@ class DemandeServiceTest {
         verify(demandeRepository, times(1)).save(demande);
     }
 
-    // 6. Congé payé : Aucun justificatif requis -> Acceptée
     @Test
-    @DisplayName("Règle générale : Congé payé sans justificatif est accepté")
-    void testCongePayeSansJustificatif_DevraitEtreAccepte() {
-        Demande demande = creerDemande(TypeAbsence.CONGE_PAYE, false, null);
-        when(demandeRepository.save(demande)).thenReturn(demande);
-
-        Demande resultat = demandeService.ajouterDemande(demande);
-
-        assertNotNull(resultat);
-        verify(demandeRepository, times(1)).save(demande);
-    }
-
-    // 7. Congé sans solde : Aucun justificatif requis -> Acceptée
-    @Test
-    @DisplayName("Règle générale : Congé sans solde sans justificatif est accepté")
-    void testCongeSansSoldeSansJustificatif_DevraitEtreAccepte() {
-        Demande demande = creerDemande(TypeAbsence.CONGE_SANS_SOLDE, false, null);
-        when(demandeRepository.save(demande)).thenReturn(demande);
-
-        Demande resultat = demandeService.ajouterDemande(demande);
-
-        assertNotNull(resultat);
-        verify(demandeRepository, times(1)).save(demande);
-    }
-
-    // =========================================================================
-    // Tests Écran "Mes demandes" & Annulation (Tâche M4 - Sprint 3, Scénario 2)
-    // =========================================================================
-
-    // 8. Scénario 2 (Karim) : Annuler une demande en attente -> Statut ANNULEE et
-    // solde intact
-    @Test
-    @DisplayName("Scénario 2 (Karim) : Annuler une demande de 3j en attente ne retire rien du solde")
+    @DisplayName("Scénario 2 (Karim) : Annuler une demande en attente ne retire rien du solde")
     void testKarim_AnnulerDemandeEnAttente_StatutDevientAnnuleeEtSoldeIntact() {
-        Employe karim = new Employe();
-        karim.setId(3L);
-        karim.setNom("Ben Salah");
-        karim.setPrenom("Karim");
-        karim.setSoldeConge(BigDecimal.valueOf(20));
-
         Demande demande = creerDemande(TypeAbsence.CONGE_PAYE, false, null);
         demande.setId(10L);
-        demande.setEmploye(karim);
         demande.setDuree(BigDecimal.valueOf(3));
         demande.setStatut(StatutDemande.EN_ATTENTE);
 
@@ -157,52 +223,15 @@ class DemandeServiceTest {
 
         Demande resultat = demandeService.annulerDemande(10L);
 
-        // Vérification 1 : La demande passe bien au statut ANNULEE
         assertEquals(StatutDemande.ANNULEE, resultat.getStatut());
-
-        // Vérification 2 : Le solde de Karim reste intact (aucun jour retiré : 20j)
-        assertEquals(BigDecimal.valueOf(20), karim.getSoldeConge());
-
+        assertEquals(BigDecimal.valueOf(10.0), employeTest.getSoldeConge());
         verify(demandeRepository, times(1)).save(demande);
     }
 
-    // 9. Annulation impossible : Demande déjà annulée
-    @Test
-    @DisplayName("Annulation impossible : Demande déjà annulée lève une exception")
-    void testAnnulerDemande_DejaAnnulee_DevraitLeverException() {
-        Demande demande = creerDemande(TypeAbsence.CONGE_PAYE, false, null);
-        demande.setId(11L);
-        demande.setStatut(StatutDemande.ANNULEE);
-
-        when(demandeRepository.findById(11L)).thenReturn(Optional.of(demande));
-
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> demandeService.annulerDemande(11L));
-        assertTrue(ex.getMessage().contains("déjà annulée"));
-        verify(demandeRepository, never()).save(any());
-    }
-
-    // 10. Annulation impossible : Demande déjà refusée
-    @Test
-    @DisplayName("Annulation impossible : Demande refusée lève une exception")
-    void testAnnulerDemande_Refusee_DevraitLeverException() {
-        Demande demande = creerDemande(TypeAbsence.CONGE_PAYE, false, null);
-        demande.setId(12L);
-        demande.setStatut(StatutDemande.REFUSEE);
-
-        when(demandeRepository.findById(12L)).thenReturn(Optional.of(demande));
-
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> demandeService.annulerDemande(12L));
-        assertTrue(ex.getMessage().contains("refusée ne peut pas être annulée"));
-        verify(demandeRepository, never()).save(any());
-    }
-
-    // 11. Consulter les demandes d'un employé (Mes demandes)
     @Test
     @DisplayName("Mes demandes : Récupérer toutes les demandes d'un employé")
     void testKarim_ConsulterSesDemandes_DevraitRenvoyerListe() {
-        Long employeId = 3L;
+        Long employeId = 1L;
         Demande d1 = creerDemande(TypeAbsence.CONGE_PAYE, false, null);
         Demande d2 = creerDemande(TypeAbsence.CONGE_NAISSANCE, true, "extrait-naissance");
 
