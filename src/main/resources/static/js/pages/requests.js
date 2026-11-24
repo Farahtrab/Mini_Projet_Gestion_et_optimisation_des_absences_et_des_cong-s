@@ -114,7 +114,22 @@ export function myRequestsPage() {
     const type = root.querySelector('[name=type]').value
     const period = root.querySelector('[name=period]').value
     const list = db.reqs.filter((request) => request.userId === me.id && (!status || request.status === status) && (!type || request.type === type) && (!period || request.start.startsWith(period) || request.end.startsWith(period)))
-    root.querySelector('#my-requests-table').innerHTML = requestsTable(list, { showUser: false })
+    const actions = (request) => request.status === 'pending'
+      ? button('Annuler', { variant: 'danger', size: 'sm', attrs: `data-cancel="${request.id}"` })
+      : ''
+    root.querySelector('#my-requests-table').innerHTML = requestsTable(list, { showUser: false, actions })
+    root.querySelectorAll('[data-cancel]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation()
+        const id = btn.dataset.cancel
+        if (confirm('Voulez-vous vraiment annuler cette demande ?')) {
+          store.cancel(id)
+          fetch(`/api/demandes/${id}/annuler`, { method: 'PATCH' }).catch(() => { })
+          toast({ tone: 'ok', title: 'Demande annulée', text: 'Aucun impact sur votre solde.' })
+          renderRows(root)
+        }
+      })
+    })
   }
   return {
     html: `${pageHeader('Mes demandes', 'Historique de vos absences, statuts et durées.', button('Nouvelle demande', { attrs: 'data-route="/new"', iconName: 'plus' }))}${card(`<div class="grid gap-3 sm:grid-cols-3">${field('Statut', select([option('', 'Tous les statuts'), option('pending', 'En attente'), option('approved', 'Approuvées'), option('rejected', 'Refusées'), option('cancelled', 'Annulées')].join(''), 'name="status"'))}${field('Type', select(option('', 'Tous les types') + Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label)).join(''), 'name="type"'))}${field('Mois', input('name="period" type="month"'))}</div>`, 'mb-4')}<div id="my-requests-table" class="rounded-xl border border-line bg-white"></div>`,

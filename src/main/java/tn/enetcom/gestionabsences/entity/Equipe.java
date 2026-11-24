@@ -5,23 +5,25 @@ import java.util.List;
 
 @Entity
 @Table(name = "equipe")
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties({ "hibernateLazyInitializer", "handler" })
 public class Equipe {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
 
-    @Column(nullable = false, unique = true)
-    private String nom;
+	@Column(nullable = false, unique = true)
+	private String nom;
 
-    @Column(name = "effectif_minimal", nullable = false)
-    private Integer effectifMinimal;
+	@Column(name = "effectif_minimal", nullable = false)
+	private Integer effectifMinimal;
 
-    @OneToMany(mappedBy = "equipe")
-    private List<Employe> employes;
+	@com.fasterxml.jackson.annotation.JsonIgnore
+	@OneToMany(mappedBy = "equipe")
+	private List<Employe> employes;
 
-    public Equipe() {
-    }
+	public Equipe() {
+	}
 
 	public Long getId() {
 		return id;

@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -39,10 +40,10 @@ public class DemandeController {
     // Appelé en direct par le JavaScript quand l'employé sélectionne ses dates
     @GetMapping("/calculer-duree")
     public ResponseEntity<Integer> calculerDuree(
-        //@RequestParam  : extrait les dates de l'URL
+            // @RequestParam : extrait les dates de l'URL
             @RequestParam("debut") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate debut,
             @RequestParam("fin") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin) {
-        
+
         int nbJours = jourOuvreService.calculerJoursOuvres(debut, fin);
         return ResponseEntity.ok(nbJours);
     }
@@ -84,6 +85,24 @@ public class DemandeController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Erreur lors de l'enregistrement de la demande : " + e.getMessage());
+        }
+    }
+
+    // 5. Endpoint : Consulter les demandes d'un employé (Écran "Mes demandes")
+    @GetMapping("/employe/{employeId}")
+    public ResponseEntity<List<Demande>> getDemandesParEmploye(@PathVariable Long employeId) {
+        List<Demande> demandes = demandeService.getDemandesByEmploye(employeId);
+        return ResponseEntity.ok(demandes);
+    }
+
+    // 6. Endpoint : Annuler une demande (Scénario 2 : Karim annule sa demande)
+    @PatchMapping("/{id}/annuler")
+    public ResponseEntity<?> annulerDemande(@PathVariable Long id) {
+        try {
+            Demande demandeAnnulee = demandeService.annulerDemande(id);
+            return ResponseEntity.ok(demandeAnnulee);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
 }
