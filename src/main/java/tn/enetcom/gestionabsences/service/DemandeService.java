@@ -37,11 +37,13 @@ public class DemandeService {
 
     // Consulter les demandes d'un employé spécifique (Écran "Mes demandes")
     @Transactional(readOnly = true)
+
     public List<Demande> getDemandesByEmploye(Long employeId) {
         return demandeRepository.findByEmployeId(employeId);
     }
 
-    // Enregistrer une demande avec contrôle du justificatif (Tâche M4) et vérification de l'employé
+    // Enregistrer une demande avec contrôle du justificatif (Tâche M4) et
+    // vérification de l'employé
     public Demande ajouterDemande(Demande demande) {
         validerJustificatif(demande);
 
@@ -50,7 +52,7 @@ public class DemandeService {
             Employe employeExistant = employeRepository.findById(employeId)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Employé ID " + employeId + " introuvable dans la base de données. " +
-                            "Veuillez exécuter le script sql/data-scenario1.sql dans MySQL pour insérer les employés de test."));
+                                    "Veuillez exécuter le script sql/data-scenario1.sql dans MySQL pour insérer les employés de test."));
             demande.setEmploye(employeExistant);
         }
 
@@ -69,7 +71,8 @@ public class DemandeService {
         }
 
         // Sprint 3 - Scénario 2 : la demande était EN_ATTENTE.
-        // Une demande annulée ne retire rien du solde de l'employé (le solde reste intact).
+        // Une demande annulée ne retire rien du solde de l'employé (le solde reste
+        // intact).
         demande.setStatut(StatutDemande.ANNULEE);
         return demandeRepository.save(demande);
     }
