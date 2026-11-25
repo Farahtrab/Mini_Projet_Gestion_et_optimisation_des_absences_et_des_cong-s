@@ -42,30 +42,15 @@ public class DemandeService {
 
     // Consulter les demandes d'un employé spécifique (Écran "Mes demandes")
     @Transactional(readOnly = true)
-
     public List<Demande> getDemandesByEmploye(Long employeId) {
         return demandeRepository.findByEmployeId(employeId);
     }
 
-<<<<<<< HEAD
-    // Enregistrer une demande avec contrôle du justificatif (Tâche M4) et
-    // vérification de l'employé
-=======
     // Enregistrer une demande avec toutes les validations de gestion
->>>>>>> 294fa86 (feat(binome-b): regles RG-02, RG-07, RG-05 et tests unitaires)
     public Demande ajouterDemande(Demande demande) {
         // RG-03 : Contrôle obligatoire du justificatif
         validerJustificatif(demande);
 
-<<<<<<< HEAD
-        if (demande.getEmploye() != null && demande.getEmploye().getId() != null) {
-            Long employeId = demande.getEmploye().getId();
-            Employe employeExistant = employeRepository.findById(employeId)
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "Employé ID " + employeId + " introuvable dans la base de données. " +
-                                    "Veuillez exécuter le script sql/data-scenario1.sql dans MySQL pour insérer les employés de test."));
-            demande.setEmploye(employeExistant);
-=======
         // Barrière Employé : Vérification de l'employé
         if (demande.getEmploye() == null || demande.getEmploye().getId() == null) {
             throw new IllegalArgumentException("L'employé est obligatoire pour enregistrer une demande.");
@@ -102,7 +87,6 @@ public class DemandeService {
                         "Solde insuffisant : vous disposez de " + demande.getEmploye().getSoldeConge() +
                                 " jours, durée demandée : " + demande.getDuree() + " jours.");
             }
->>>>>>> 294fa86 (feat(binome-b): regles RG-02, RG-07, RG-05 et tests unitaires)
         }
 
         return demandeRepository.save(demande);
