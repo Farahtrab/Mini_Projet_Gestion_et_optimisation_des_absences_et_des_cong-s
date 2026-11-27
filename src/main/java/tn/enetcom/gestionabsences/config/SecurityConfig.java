@@ -26,7 +26,7 @@ public class SecurityConfig {
                 .requestMatchers("/login.html", "/acces-refuse.html",
                                  "/css/**", "/js/**", "/favicon.png").permitAll()
 
-                .requestMatchers("/pages/employes.html", "/pages/equipes.html",
+                .requestMatchers("/rh.html", "/pages/employes.html", "/pages/equipes.html",
                                  "/pages/jours-feries.html", "/pages/journal.html").hasRole("RH")
 
                 .requestMatchers("/pages/optimisation.html").hasRole("MANAGER")
@@ -38,7 +38,7 @@ public class SecurityConfig {
                                  "/pages/mon-calendrier.html").hasAnyRole("EMPLOYE", "MANAGER")
 
                 .requestMatchers(HttpMethod.GET, "/api/equipes/**", "/api/jours-feries/**").authenticated()
-                .requestMatchers("/api/utilisateurs/**", "/api/equipes/**",
+                .requestMatchers("/api/utilisateurs/**", "/api/employes/**", "/api/equipes/**",
                                  "/api/jours-feries/**", "/api/journal/**").hasRole("RH")
                 .requestMatchers("/api/optimisation/**").hasRole("MANAGER")
                 .requestMatchers("/api/statistiques/**").hasAnyRole("MANAGER", "RH")
@@ -47,7 +47,12 @@ public class SecurityConfig {
             .formLogin(form -> form
                 .loginPage("/login.html")
                 .loginProcessingUrl("/login")
-                .defaultSuccessUrl("/index.html", true)
+                // Après connexion : les RH arrivent sur leur écran, les autres sur l'accueil.
+                .successHandler((request, response, authentication) -> {
+                    boolean rh = authentication.getAuthorities().stream()
+                        .anyMatch(a -> a.getAuthority().equals("ROLE_RH"));
+                    response.sendRedirect(rh ? "/rh.html" : "/index.html");
+                })
                 .failureUrl("/login.html?error")
                 .permitAll())
             .exceptionHandling(e -> e
