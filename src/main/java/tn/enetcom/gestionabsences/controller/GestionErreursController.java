@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import tn.enetcom.gestionabsences.dto.ErreurDto;
+import tn.enetcom.gestionabsences.service.exception.AccesInterditException;
 import tn.enetcom.gestionabsences.service.exception.RegleMetierException;
 import tn.enetcom.gestionabsences.service.exception.RessourceIntrouvableException;
 
@@ -58,6 +59,11 @@ public class GestionErreursController {
     @ExceptionHandler(RegleMetierException.class)
     public ResponseEntity<ErreurDto> regleMetier(RegleMetierException e) {
         return reponse(HttpStatus.CONFLICT, e.getMessage(), Map.of());
+    }
+
+    @ExceptionHandler(AccesInterditException.class)
+    public ResponseEntity<ErreurDto> accesInterdit(AccesInterditException e) {
+        return reponse(HttpStatus.FORBIDDEN, e.getMessage(), Map.of());
     }
 
     /** Filet de sécurité : contrainte de base de données violée (clé étrangère, unicité...). */

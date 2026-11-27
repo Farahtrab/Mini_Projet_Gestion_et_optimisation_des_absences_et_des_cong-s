@@ -39,19 +39,25 @@ public class SecurityConfig {
 
                 .requestMatchers(HttpMethod.GET, "/api/equipes/**", "/api/jours-feries/**").authenticated()
                 .requestMatchers("/api/utilisateurs/**", "/api/employes/**", "/api/equipes/**",
-                                 "/api/jours-feries/**", "/api/journal/**").hasRole("RH")
-                .requestMatchers("/api/optimisation/**").hasRole("MANAGER")
+                                 "/api/jours-feries/**", "/api/journal/**", "/api/validations-rh/**").hasRole("RH")
+                .requestMatchers("/api/optimisation/**", "/api/validations/**").hasRole("MANAGER")
                 .requestMatchers("/api/statistiques/**").hasAnyRole("MANAGER", "RH")
 
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login.html")
                 .loginProcessingUrl("/login")
-                // Après connexion : les RH arrivent sur leur écran, les autres sur l'accueil.
+                // Après connexion : RH et managers arrivent sur leur écran, les autres sur l'accueil.
                 .successHandler((request, response, authentication) -> {
-                    boolean rh = authentication.getAuthorities().stream()
-                        .anyMatch(a -> a.getAuthority().equals("ROLE_RH"));
-                    response.sendRedirect(rh ? "/rh.html" : "/index.html");
+                    var roles = authentication.getAuthorities().stream()
+                        .map(a -> a.getAuthority()).toList();
+                    if (roles.contains("ROLE_RH")) {
+                        response.sendRedirect("/rh.html");
+                    } else if (roles.contains("ROLE_MANAGER")) {
+                        response.sendRedirect("/pages/validations.html");
+                    } else {
+                        response.sendRedirect("/index.html");
+                    }
                 })
                 .failureUrl("/login.html?error")
                 .permitAll())

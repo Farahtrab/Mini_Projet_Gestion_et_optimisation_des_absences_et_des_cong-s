@@ -1,0 +1,179 @@
+package tn.enetcom.gestionabsences.service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import tn.enetcom.gestionabsences.dto.DecisionDto;
+import tn.enetcom.gestionabsences.dto.DemandeAValiderDto;
+import tn.enetcom.gestionabsences.dto.MaDemandeDto;
+import tn.enetcom.gestionabsences.entity.Demande;
+import tn.enetcom.gestionabsences.entity.Employe;
+import tn.enetcom.gestionabsences.entity.enums.Role;
+import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
+import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
+import tn.enetcom.gestionabsences.repository.EmployeRepository;
+import tn.enetcom.gestionabsences.repository.ValidationRepository;
+import tn.enetcom.gestionabsences.service.exception.AccesInterditException;
+import tn.enetcom.gestionabsences.service.exception.RegleMetierException;
+import tn.enetcom.gestionabsences.service.exception.RessourceIntrouvableException;
+
+/**
+ * Validation des demandes.
+ * - Manager : demandes en attente des employés de son équipe. Il ne peut pas valider sa propre demande.
+ * - RH : demandes en attente des managers (celles que leur manager ne peut pas valider lui-même).
+ */
+@Service
+@Transactional
+public class ValidationService {
+
+    private final ValidationRepository demandeRepository;
+    private final EmployeRepository employeRepository;
+
+    public ValidationService(ValidationRepository demandeRepository, EmployeRepository employeRepository) {
+        this.demandeRepository = demandeRepository;
+        this.employeRepository = employeRepository;
+    }
+
+    /* ------------------------------------------------------------ Manager */
+
+    /** Demandes en attente de l'équipe du manager connecté (identifié par l'e-mail de son compte). */
+    @Transactional(readOnly = true)
+    public List<DemandeAValiderDto> demandesEnAttente(String emailManager) {
+        Employe manager = manager(emailManager);
+        return demandeRepository
+                .findByStatutAndEmployeEquipeIdOrderByDateDebutAscIdAsc(StatutDemande.EN_ATTENTE, manager.getEquipe().getId())
+                .stream()
+                .map(d -> versDto(d, e -> e.getId().equals(manager.getId())))
+                .toList();
+    }
+
+    /** Demandes du manager connecté, avec la décision des RH (motif en cas de refus). */
+    @Transactional(readOnly = true)
+    public List<MaDemandeDto> mesDemandes(String emailManager) {
+        Employe manager = manager(emailManager);
+        return demandeRepository.findByEmployeIdOrderByDateCreationDescIdDesc(manager.getId()).stream()
+                .map(d -> new MaDemandeDto(d.getId(), d.getReference(), d.getType().name(), d.getDateDebut(),
+                        d.getDateFin(), d.getDuree(), d.getStatut().name(), d.getDateCreation(), d.getDateDecision(),
+                        d.getCommentaireDecision()))
+                .toList();
+    }
+
+    public DecisionDto approuver(Long id, String emailManager) {
+        return approuver(demandeDuManager(id, manager(emailManager)));
+    }
+
+    public DecisionDto refuser(Long id, String motif, String emailManager) {
+        return refuser(demandeDuManager(id, manager(emailManager)), motif);
+    }
+
+    /** Vérifie que le manager a le droit de décider de cette demande. */
+    private Demande demandeDuManager(Long id, Employe manager) {
+        Demande demande = charger(id);
+        Employe demandeur = demande.getEmploye();
+        // Règle : un manager ne valide jamais sa propre demande.
+        if (demandeur.getId().equals(manager.getId())) {
+            throw new AccesInterditException(
+                    "Vous ne pouvez pas valider votre propre demande : elle est traitée par les RH.");
+        }
+        if (!demandeur.getEquipe().getId().equals(manager.getEquipe().getId())) {
+            throw new AccesInterditException("Cette demande ne concerne pas un employé de votre équipe.");
+        }
+        return demande;
+    }
+
+    private Employe manager(String email) {
+        return employeRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new AccesInterditException("Aucun employé n'est associé au compte " + email
+                        + " : impossible de déterminer votre équipe."));
+    }
+
+    /* ------------------------------------------------------------ RH */
+
+    /** Demandes en attente des managers, validées par les RH. */
+    @Transactional(readOnly = true)
+    public List<DemandeAValiderDto> demandesDesManagersEnAttente() {
+        List<String> emailsManagers = demandeRepository.emailsDesComptes(Role.MANAGER);
+        if (emailsManagers.isEmpty()) {
+            return List.of();
+        }
+        return demandeRepository.demandesDesEmails(StatutDemande.EN_ATTENTE, emailsManagers).stream()
+                .map(d -> versDto(d, e -> false))
+                .toList();
+    }
+
+    /** Approbation par les RH : le manager la voit dans « Mes demandes ». */
+    public DecisionDto approuverParRh(Long id) {
+        return approuver(demandeDUnManager(id));
+    }
+
+    /** Refus par les RH : le manager le voit dans « Mes demandes », avec le motif. */
+    public DecisionDto refuserParRh(Long id, String motif) {
+        return refuser(demandeDUnManager(id), motif);
+    }
+
+    /** Les RH ne décident ici que des demandes des managers. */
+    private Demande demandeDUnManager(Long id) {
+        Demande demande = charger(id);
+        if (!demandeRepository.compteAvecRole(demande.getEmploye().getEmail(), Role.MANAGER)) {
+            throw new AccesInterditException("La demande " + demande.getReference()
+                    + " n'est pas celle d'un manager : elle est validée par le manager de l'équipe.");
+        }
+        return demande;
+    }
+
+    /* ------------------------------------------------------------ Décision commune */
+
+    /** Approuve la demande ; un congé payé est décompté du solde de l'employé (comme RG-05 du binôme B). */
+    private DecisionDto approuver(Demande demande) {
+        verifierEnAttente(demande);
+        if (demande.getType() == TypeAbsence.CONGE_PAYE && demande.getDuree() != null) {
+            Employe employe = demande.getEmploye();
+            if (employe.getSoldeConge().compareTo(demande.getDuree()) < 0) {
+                throw new RegleMetierException("Solde insuffisant : " + employe.getNomComplet() + " a "
+                        + employe.getSoldeConge().stripTrailingZeros().toPlainString()
+                        + " jour(s) de congé payé pour " + demande.getDuree().stripTrailingZeros().toPlainString()
+                        + " jour(s) demandé(s).");
+            }
+            employe.setSoldeConge(employe.getSoldeConge().subtract(demande.getDuree()));
+        }
+        demande.setStatut(StatutDemande.APPROUVEE);
+        demande.setDateDecision(LocalDateTime.now());
+        return versDecision(demande);
+    }
+
+    /** Refuse la demande avec un motif communiqué à l'employé. */
+    private DecisionDto refuser(Demande demande, String motif) {
+        verifierEnAttente(demande);
+        demande.setStatut(StatutDemande.REFUSEE);
+        demande.setDateDecision(LocalDateTime.now());
+        demande.setCommentaireDecision(motif.trim());
+        return versDecision(demande);
+    }
+
+    private static void verifierEnAttente(Demande demande) {
+        if (demande.getStatut() != StatutDemande.EN_ATTENTE) {
+            throw new RegleMetierException("La demande " + demande.getReference()
+                    + " a déjà été traitée (statut : " + demande.getStatut() + ").");
+        }
+    }
+
+    private Demande charger(Long id) {
+        return demandeRepository.findById(id)
+                .orElseThrow(() -> new RessourceIntrouvableException("Demande introuvable (id " + id + ")."));
+    }
+
+    private static DemandeAValiderDto versDto(Demande d, java.util.function.Predicate<Employe> propre) {
+        Employe e = d.getEmploye();
+        return new DemandeAValiderDto(d.getId(), d.getReference(), e.getId(), e.getNomComplet(), d.getType().name(),
+                d.getDateDebut(), d.getDateFin(), d.getDuree(), e.getSoldeConge(),
+                Boolean.TRUE.equals(d.getJustificatifFourni()), d.getReferenceJustificatif(), d.getMotif(), d.getDateCreation(),
+                propre.test(e));
+    }
+
+    private static DecisionDto versDecision(Demande d) {
+        return new DecisionDto(d.getId(), d.getReference(), d.getStatut().name(), d.getDateDecision());
+    }
+}

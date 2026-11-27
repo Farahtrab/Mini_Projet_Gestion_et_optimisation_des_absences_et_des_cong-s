@@ -1,11 +1,12 @@
-// Écran RH (M2, sprint 2) : gestion des équipes, des employés et des jours fériés.
+// Écran RH : gestion des équipes, des employés et des jours fériés (M2, sprint 2),
+// et validation des demandes des managers.
 // Même design que la maquette (design.css + composants de ui.js), branché sur les API REST.
 import { alertBox, avatar, badge, button, card, cx, esc, field, icon, input, option, pageHeader, select, showModal, table, td, toast } from './ui.js'
-import { dow, fmt } from './core.js'
+import { dow, fmt, fmtRange, fmtTime } from './core.js'
 
 /* ---------------------------------------------------------------- API REST */
 
-const API = { equipes: '/api/equipes', employes: '/api/employes', joursFeries: '/api/jours-feries' }
+const API = { equipes: '/api/equipes', employes: '/api/employes', joursFeries: '/api/jours-feries', demandes: '/api/validations-rh' }
 
 async function api(method, url, body) {
   let res
@@ -35,6 +36,7 @@ const state = {
   equipes: [],
   employes: [],
   joursFeries: [],
+  demandes: [], // demandes en attente des managers
   chargement: true,
   erreur: '',
   filtreEquipe: '',
@@ -43,10 +45,10 @@ const state = {
 
 async function charger() {
   try {
-    const [equipes, employes, joursFeries] = await Promise.all([
-      api('GET', API.equipes), api('GET', API.employes), api('GET', API.joursFeries),
+    const [equipes, employes, joursFeries, demandes] = await Promise.all([
+      api('GET', API.equipes), api('GET', API.employes), api('GET', API.joursFeries), api('GET', API.demandes),
     ])
-    Object.assign(state, { equipes, employes, joursFeries, erreur: '' })
+    Object.assign(state, { equipes, employes, joursFeries, demandes, erreur: '' })
   } catch (e) {
     state.erreur = e.message
   } finally {
@@ -279,9 +281,87 @@ function formulaireJour(jour) {
   })
 }
 
+/* ---------------------------------------------------------------- Demandes des managers */
+
+const TYPE_LIBELLE = {
+  CONGE_PAYE: 'Congé payé',
+  CONGE_SANS_SOLDE: 'Congé sans solde',
+  MALADIE: 'Maladie',
+  CONGE_NAISSANCE: 'Congé de naissance',
+  CONGE_DECES: 'Congé de décès',
+}
+
+function demandesPage() {
+  const rows = state.demandes.map((d) => `<tr class="hover:bg-slate-50/70">
+    ${td(`<span class="flex items-center gap-2 font-medium">${avatar(d.employeNom, 26)}${esc(d.employeNom)}${badge('Manager', 'brand')}</span>`)}
+    ${td(esc(TYPE_LIBELLE[d.type] || d.type))}
+    ${td(esc(fmtRange(d.dateDebut, d.dateFin)), 'whitespace-nowrap')}
+    ${td(`<span class="font-medium">${jours(d.duree)}</span>${d.type === 'CONGE_PAYE' ? `<span class="block text-xs text-muted">solde ${jours(d.soldeEmploye)}</span>` : ''}`, 'whitespace-nowrap')}
+    ${td(d.justificatifFourni ? `${badge('Fourni', 'green')}${d.referenceJustificatif ? `<span class="mt-0.5 block text-xs text-muted">${esc(d.referenceJustificatif)}</span>` : ''}` : '<span class="text-muted">—</span>')}
+    ${td(`<span title="${esc(fmtTime(d.dateCreation))}">${esc(fmt(d.dateCreation.slice(0, 10)))}</span>${d.motif ? `<span class="block max-w-sm truncate text-xs text-muted" title="${esc(d.motif)}">${esc(d.motif)}</span>` : ''}`)}
+    ${td(`<div class="flex justify-end gap-2">${button('Approuver', { size: 'sm', iconName: 'check', attrs: `data-approuver="${d.id}"` })}${button('Refuser', { variant: 'danger', size: 'sm', attrs: `data-refuser="${d.id}"` })}</div>`, 'text-right')}
+  </tr>`).join('')
+  return {
+    html: `${pageHeader('Demandes à valider', 'Demandes des managers : un manager ne valide pas sa propre demande, elle est traitée par les RH.')}
+      ${card(table(['Manager', 'Type', 'Période', 'Durée', 'Justificatif', 'Déposée le', ''], rows, 'Aucune demande de manager en attente.'), '', false)}
+      <p class="mt-3 text-xs text-muted">Les demandes des employés sont validées par le manager de leur équipe. Un congé payé approuvé est décompté du solde.</p>`,
+    mount(root) {
+      const trouver = (id) => state.demandes.find((d) => d.id === Number(id))
+      root.querySelectorAll('[data-approuver]').forEach((n) => n.addEventListener('click', () => approuverDemande(trouver(n.dataset.approuver))))
+      root.querySelectorAll('[data-refuser]').forEach((n) => n.addEventListener('click', () => refuserDemande(trouver(n.dataset.refuser))))
+    },
+  }
+}
+
+function approuverDemande(d) {
+  confirmerDecision({
+    titre: 'Approuver la demande',
+    message: `Approuver la demande de <b>${esc(d.employeNom)}</b> (${esc(TYPE_LIBELLE[d.type] || d.type)}, ${esc(fmtRange(d.dateDebut, d.dateFin))}) ?${d.type === 'CONGE_PAYE' ? `<br><span class="text-xs text-muted">${jours(d.duree)} seront décomptés du solde (${jours(d.soldeEmploye)} actuellement).</span>` : ''}`,
+    bouton: button('Approuver', { iconName: 'check', attrs: 'data-confirm' }),
+    envoyer: () => api('POST', `${API.demandes}/${d.id}/approuver`),
+    succes: 'Demande approuvée',
+  })
+}
+
+function refuserDemande(d) {
+  ouvrirFormulaire({
+    titre: 'Refuser la demande',
+    corps: `<p class="text-sm">Demande de <b>${esc(d.employeNom)}</b>.</p>
+      ${field("Motif (communiqué au manager)", input('name="motif" required maxlength="500" placeholder="Ex. : période de forte activité"'))}`,
+    envoyer: (data) => api('POST', `${API.demandes}/${d.id}/refuser`, { motif: data.get('motif') }),
+    succes: 'Demande refusée',
+  })
+}
+
+/** Confirmation d'une décision : l'erreur serveur s'affiche dans la fenêtre. */
+function confirmerDecision({ titre, message, bouton, envoyer, succes }) {
+  showModal({
+    title: titre,
+    body: `<div data-form-error class="mb-3"></div><p class="text-sm">${message}</p>`,
+    footer: `${button('Annuler', { variant: 'secondary', attrs: 'data-cancel' })}${bouton}`,
+    onOpen(root, close) {
+      const confirm = root.querySelector('[data-confirm]')
+      root.querySelector('[data-cancel]').addEventListener('click', close)
+      confirm.addEventListener('click', async () => {
+        confirm.disabled = true
+        try {
+          await envoyer()
+          close()
+          toast({ tone: 'ok', title: succes })
+          await charger()
+        } catch (e) {
+          root.querySelector('[data-form-error]').innerHTML = alertBox(esc(e.message), 'red', 'Décision impossible')
+          confirm.disabled = false
+        }
+      })
+    },
+  })
+}
+
 /* ---------------------------------------------------------------- Mise en page */
 
 const sections = [
+  { path: '/demandes', label: 'Demandes à valider', icon: 'clipboard', page: demandesPage, total: () => state.demandes.length },
   { path: '/equipes', label: 'Équipes', icon: 'team', page: equipesPage, total: () => state.equipes.length },
   { path: '/employes', label: 'Employés', icon: 'users', page: employesPage, total: () => state.employes.length },
   { path: '/jours-feries', label: 'Jours fériés', icon: 'holiday', page: joursFeriesPage, total: () => state.joursFeries.length },
