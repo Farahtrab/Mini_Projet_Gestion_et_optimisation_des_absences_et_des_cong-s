@@ -36,9 +36,11 @@ class AppStore {
     if (!response.ok) throw new Error(`/api/me a répondu ${response.status}`)
     const info = await response.json()
     const role = ROLE_FROM_SERVER[info.role] || 'employee'
-    const local = norm(info.email.split('@')[0])
-    let user = this.db.users.find((item) => item.email.toLowerCase() === info.email.toLowerCase())
-      || this.db.users.find((item) => norm(item.email.split('@')[0]) === local)
+	const local = norm(info.email.split('@')[0])
+	const prenom = local.split('.')[0]
+	let user = this.db.users.find((item) => item.email.toLowerCase() === info.email.toLowerCase())
+	  || this.db.users.find((item) => norm(item.email.split('@')[0]) === local)
+	  || this.db.users.find((item) => norm(item.name.split(' ')[0]) === prenom)
     if (!user) {
       user = { id: newId(), name: info.email.split('@')[0], email: info.email, role, teamId: null, balance: 0, seniority: 0 }
       this.db = { ...this.db, users: [...this.db.users, user] }
