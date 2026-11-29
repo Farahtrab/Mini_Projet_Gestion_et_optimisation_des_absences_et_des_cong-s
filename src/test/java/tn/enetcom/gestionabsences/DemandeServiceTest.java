@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -241,5 +243,54 @@ class DemandeServiceTest {
 
         assertEquals(2, mesDemandes.size());
         verify(demandeRepository, times(1)).findByEmployeId(employeId);
+    }
+
+    @Test
+    @DisplayName("RG-08 : Doit refuser une demande qui chevauche une autre demande déjà active")
+    void testRG08_ChevauchementDemandeExistante_DevraitEchouer() {
+        when(employeRepository.findById(1L)).thenReturn(Optional.of(employeTest));
+
+        // Demande déjà existante en base du 10 au 15
+        Demande existante = new Demande();
+        existante.setId(99L);
+        existante.setEmploye(employeTest);
+        existante.setDateDebut(LocalDate.now().plusDays(10));
+        existante.setDateFin(LocalDate.now().plusDays(15));
+        existante.setStatut(StatutDemande.APPROUVEE);
+
+        when(demandeRepository.findByEmployeIdAndStatutIn(eq(1L), anyList()))
+                .thenReturn(List.of(existante));
+
+        // Nouvelle demande qui chevauche (du 12 au 18)
+        Demande nouvelle = new Demande();
+        nouvelle.setEmploye(employeTest);
+        nouvelle.setType(TypeAbsence.CONGE_PAYE);
+        nouvelle.setDateDebut(LocalDate.now().plusDays(12));
+        nouvelle.setDateFin(LocalDate.now().plusDays(18));
+        nouvelle.setDuree(BigDecimal.valueOf(5));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
+            demandeService.ajouterDemande(nouvelle);
+        });
+
+        assertTrue(ex.getMessage().contains("RG-08 : Période en chevauchement"));
+    }
+
+    @Test
+    @DisplayName("RG-11 : Un manager ne peut pas approuver sa propre demande")
+    void testRG11_AutoApprobationInterdite_DevraitEchouer() {
+        Demande demande = new Demande();
+        demande.setId(50L);
+        demande.setEmploye(employeTest); // employeTest a l'ID 1L
+        demande.setStatut(StatutDemande.EN_ATTENTE);
+
+        when(demandeRepository.findById(50L)).thenReturn(Optional.of(demande));
+
+        // Le validateur (1L) est le même que l'employé de la demande (1L)
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
+            demandeService.approuverDemande(50L, 1L);
+        });
+
+        assertTrue(ex.getMessage().contains("RG-11"));
     }
 }

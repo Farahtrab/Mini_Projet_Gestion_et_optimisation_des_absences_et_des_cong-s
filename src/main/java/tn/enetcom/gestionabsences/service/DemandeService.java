@@ -70,6 +70,9 @@ public class DemandeService {
                                 "Veuillez exécuter le script sql/data-scenario1.sql dans MySQL pour insérer les employés de test."));
         demande.setEmploye(employeExistant);
 
+        // RG-08 : Contrôle du non-chevauchement des dates
+        validerNonChevauchement(demande);
+
         // RG-02 : Règle du délai de prévenance (7 jours pour les congés payés)
         if (demande.getType() == TypeAbsence.CONGE_PAYE && demande.getDateDebut() != null) {
             if (demande.getDateDebut().isBefore(LocalDate.now().plusDays(7))) {
@@ -124,20 +127,46 @@ public class DemandeService {
         return demandeRepository.save(demande);
     }
 
-
     // RG-05 & RG-10 : Approbation de la demande et décompte du solde
     public Demande approuverDemande(Long id, Long validateurId) {
+        return approuverDemande(id, validateurId, false);
+
+    }
+
+    public Demande approuverDemande(Long id) {
+        return approuverDemande(id, null);
+    }
+
+    // Approbation avec gestion de la confirmation du sous-effectif
+    public Demande approuverDemande(Long id, Long validateurId, boolean confirmationSousEffectif) {
         Demande demande = getDemandeById(id);
+
+        // RG-11 : Séparation hiérarchique
+        if (validateurId != null && demande.getEmploye() != null
+                && validateurId.equals(demande.getEmploye().getId())) {
+            throw new IllegalArgumentException(
+                    "RG-11 : Un manager ne peut pas valider ou approuver sa propre demande.");
+        }
 
         if (demande.getStatut() == StatutDemande.ANNULEE) {
             throw new IllegalArgumentException("Une demande annulée ne peut pas être approuvée.");
         }
 
-        // RG-10 : Vérification du droit de validation par le supérieur direct
+        // RG-10 : Vérification du droit de validation
         if (validateurId != null && validationService != null) {
             Employe validateur = employeRepository.findById(validateurId)
                     .orElseThrow(() -> new IllegalArgumentException("Validateur introuvable : " + validateurId));
             validationService.verifierDroitValidation(validateur, demande);
+        }
+
+        // RG-09 & Scénario 3 : Contrôle du sous-effectif et confirmation du manager
+        if (validationService != null) {
+            List<LocalDate> joursCritiques = validationService.calculerJoursSousEffectif(demande);
+            if (!joursCritiques.isEmpty() && !confirmationSousEffectif) {
+                throw new IllegalArgumentException(
+                        "RG-09 : Sous-effectif détecté sur " + joursCritiques.size()
+                                + " jour(s). Confirmation explicite du manager requise.");
+            }
         }
 
         // Mettre à jour le statut et la date de décision
@@ -155,16 +184,19 @@ public class DemandeService {
         return demandeRepository.save(demande);
     }
 
-    public Demande approuverDemande(Long id) {
-        return approuverDemande(id, null);
-    }
-
     // RG-04 & RG-10 : Refus de la demande avec motif
     public Demande refuserDemande(Long id, Long validateurId, String commentaire) {
         Demande demande = getDemandeById(id);
 
         if (demande.getStatut() == StatutDemande.ANNULEE) {
             throw new IllegalArgumentException("Une demande annulée ne peut pas être refusée.");
+        }
+        // RG-11 : Séparation hiérarchique (un manager ne peut pas approuver sa propre
+        // demande)
+        if (validateurId != null && demande.getEmploye() != null
+                && validateurId.equals(demande.getEmploye().getId())) {
+            throw new IllegalArgumentException(
+                    "RG-11 : Un manager ne peut pas valider ou approuver sa propre demande.");
         }
 
         // RG-10 : Vérification du droit de validation
@@ -203,6 +235,38 @@ public class DemandeService {
             if (!caseCochee || !referenceSaisie) {
                 throw new IllegalArgumentException(
                         "Un justificatif est obligatoire pour ce type d'absence (case cochée et référence renseignée).");
+            }
+        }
+    }
+
+    // RG-08 : Contrôle du non-chevauchement des demandes pour un même employé
+    private void validerNonChevauchement(Demande demande) {
+        if (demande.getDateDebut() == null || demande.getDateFin() == null) {
+            return;
+        }
+
+        List<Demande> actives = demandeRepository.findByEmployeIdAndStatutIn(
+                demande.getEmploye().getId(),
+                List.of(StatutDemande.EN_ATTENTE, StatutDemande.APPROUVEE));
+
+        for (Demande existante : actives) {
+            // Si c'est la meme demande en cours de modification, on l'ignore
+            if (demande.getId() != null && demande.getId().equals(existante.getId())) {// si les 2 ont le meme id donc
+                                                                                       // c'ets la meme demende =>
+                                                                                       // continue
+                continue;
+            }
+            // Vérifier si les deux périodes se croisent: pas de chevauchementen 2 cas
+            // seulement :
+            // Si La nouvelle se termine avant que l'ancienne ne c
+            // Si La nouvelle commence après que l'ancienne se termine
+            boolean chevauchement = !demande.getDateFin().isBefore(existante.getDateDebut())
+                    && !demande.getDateDebut().isAfter(existante.getDateFin());
+
+            if (chevauchement) {
+                throw new IllegalArgumentException(
+                        "RG-08 : Période en chevauchement avec une autre demande déjà enregistrée (du "
+                                + existante.getDateDebut() + " au " + existante.getDateFin() + ").");
             }
         }
     }

@@ -12,22 +12,23 @@ import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 @Repository
 public interface DemandeRepository extends JpaRepository<Demande, Long> {
 
-       // Récupérer toutes les demandes d'un employé
-       List<Demande> findByEmployeId(Long employeId);
+    // Récupérer toutes les demandes d'un employé
+    List<Demande> findByEmployeId(Long employeId);
 
-       // Récupérer toutes les demandes d'une équipe avec un statut donné (ex:
-       // APPROUVEE)
-       List<Demande> findByEmployeEquipeIdAndStatut(Long equipeId, StatutDemande statut);
+    List<Demande> findByEmployeIdAndStatutIn(Long employeId, List<StatutDemande> statuts);
 
-       // Récupérer les demandes approuvées d'une équipe qui chevauchent une période
-       // (RG-09)
-       @Query("SELECT d FROM Demande d WHERE d.employe.equipe.id = :equipeId " +
-                     "AND d.statut = :statut " +
-                     "AND d.dateDebut <= :fin " +
-                     "AND d.dateFin >= :debut")
-       List<Demande> findDemandesEquipeSurPeriode(
-                     @Param("equipeId") Long equipeId,
-                     @Param("statut") StatutDemande statut,
-                     @Param("debut") LocalDate debut,
-                     @Param("fin") LocalDate fin);
+    // Récupérer toutes les demandes d'une équipe avec un statut donné
+    List<Demande> findByEmployeEquipeIdAndStatut(Long equipeId, StatutDemande statut);
+
+    // Récupérer les demandes approuvées d'une équipe qui chevauchent une période
+    // (RG-09)
+    @Query("SELECT d FROM Demande d WHERE d.employe.equipe.id = :equipeId " +
+            "AND d.statut = :statut " +
+            "AND d.dateDebut <= :fin " +
+            "AND d.dateFin >= :debut")
+    List<Demande> findDemandesEquipeSurPeriode(
+            @Param("equipeId") Long equipeId,
+            @Param("statut") StatutDemande statut,
+            @Param("debut") LocalDate debut,
+            @Param("fin") LocalDate fin);
 }
