@@ -3,6 +3,7 @@ package tn.enetcom.gestionabsences.controller;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tn.enetcom.gestionabsences.entity.Demande;
 import tn.enetcom.gestionabsences.service.DemandeService;
 import tn.enetcom.gestionabsences.service.JourOuvreService;
+import tn.enetcom.gestionabsences.service.ValidationService;
 
 @RestController
 @RequestMapping("/api/demandes")
@@ -30,11 +32,18 @@ public class DemandeController {
 
     private final DemandeService demandeService;
     private final JourOuvreService jourOuvreService;
+    private final ValidationService validationService;
 
-    // Injection des deux services nécessaires via le constructeur
     public DemandeController(DemandeService demandeService, JourOuvreService jourOuvreService) {
+        this(demandeService, jourOuvreService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public DemandeController(DemandeService demandeService, JourOuvreService jourOuvreService,
+            ValidationService validationService) {
         this.demandeService = demandeService;
         this.jourOuvreService = jourOuvreService;
+        this.validationService = validationService;
     }
 
     // Endpoint : Calculer automatiquement les jours ouvrés entre deux dates
@@ -112,9 +121,11 @@ public class DemandeController {
 
     // Endpoint : Approuver une demande et décompter le solde (Manager / RH)
     @PutMapping("/{id}/approuver")
-    public ResponseEntity<?> approuverDemande(@PathVariable Long id) {
+    public ResponseEntity<?> approuverDemande(
+            @PathVariable Long id,
+            @RequestParam(value = "validateurId", required = false) Long validateurId) {
         try {
-            Demande demandeApprouvee = demandeService.approuverDemande(id);
+            Demande demandeApprouvee = demandeService.approuverDemande(id, validateurId);
             return ResponseEntity.ok(demandeApprouvee);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -122,5 +133,37 @@ public class DemandeController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Erreur lors de l'approbation : " + e.getMessage());
         }
+    }
+
+    // Endpoint : Refuser une demande avec motif (Manager / RH)
+    @PutMapping("/{id}/refuser")
+    public ResponseEntity<?> refuserDemande(
+            @PathVariable Long id,
+            @RequestParam(value = "validateurId", required = false) Long validateurId,
+            @RequestBody(required = false) Map<String, String> body) {
+        try {
+            String motif = body != null ? body.get("commentaire") : null;
+            if (motif == null && body != null) {
+                motif = body.get("motif");
+            }
+            Demande demandeRefusee = demandeService.refuserDemande(id, validateurId, motif);
+            return ResponseEntity.ok(demandeRefusee);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Erreur lors du refus : " + e.getMessage());
+        }
+    }
+
+    // Endpoint : Vérifier l'effectif minimal / quorum pour une demande (RG-09)
+    @GetMapping("/{id}/jours-critiques")
+    public ResponseEntity<List<LocalDate>> getJoursCritiques(@PathVariable Long id) {
+        Demande demande = demandeService.getDemandeById(id);
+        if (validationService != null) {
+            List<LocalDate> joursCritiques = validationService.calculerJoursSousEffectif(demande);
+            return ResponseEntity.ok(joursCritiques);
+        }
+        return ResponseEntity.ok(List.of());
     }
 }

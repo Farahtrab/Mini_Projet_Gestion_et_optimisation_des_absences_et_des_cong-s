@@ -3,11 +3,15 @@ package tn.enetcom.gestionabsences.service;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import tn.enetcom.gestionabsences.entity.JourFerie;
 import tn.enetcom.gestionabsences.repository.JourFerieRepository;
 
 @Service
@@ -68,5 +72,36 @@ public class JourOuvreService {
         }
 
         return nombreJoursOuvres;
+    }
+
+    /**
+     * Renvoie la liste ordonnée des dates de tous les jours ouvrés entre deux dates (incluses).
+     * Exclut automatiquement les samedis, dimanches et jours fériés tunisiens enregistrés en base.
+     */
+    public List<LocalDate> getJoursOuvres(LocalDate debut, LocalDate fin) {
+        if (debut == null || fin == null || fin.isBefore(debut)) {
+            return Collections.emptyList();
+        }
+
+        Set<LocalDate> joursFeries = jourFerieRepository.findByDateBetween(debut, fin)
+                .stream()
+                .map(JourFerie::getDate)
+                .collect(Collectors.toSet());
+
+        List<LocalDate> joursOuvres = new ArrayList<>();
+        LocalDate date = debut;
+
+        while (!date.isAfter(fin)) {
+            DayOfWeek jour = date.getDayOfWeek();
+            boolean weekend = (jour == DayOfWeek.SATURDAY || jour == DayOfWeek.SUNDAY);
+            boolean ferie = joursFeries.contains(date);
+
+            if (!weekend && !ferie) {
+                joursOuvres.add(date);
+            }
+            date = date.plusDays(1);
+        }
+
+        return joursOuvres;
     }
 }

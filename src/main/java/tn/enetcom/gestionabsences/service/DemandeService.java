@@ -21,10 +21,18 @@ public class DemandeService {
 
     private final DemandeRepository demandeRepository;
     private final EmployeRepository employeRepository;
+    private final ValidationService validationService;
 
     public DemandeService(DemandeRepository demandeRepository, EmployeRepository employeRepository) {
+        this(demandeRepository, employeRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public DemandeService(DemandeRepository demandeRepository, EmployeRepository employeRepository,
+            ValidationService validationService) {
         this.demandeRepository = demandeRepository;
         this.employeRepository = employeRepository;
+        this.validationService = validationService;
     }
 
     // Consulter toutes les demandes
@@ -116,9 +124,21 @@ public class DemandeService {
         return demandeRepository.save(demande);
     }
 
-    // RG-05 : Approbation de la demande et décompte du solde
-    public Demande approuverDemande(Long id) {
+
+    // RG-05 & RG-10 : Approbation de la demande et décompte du solde
+    public Demande approuverDemande(Long id, Long validateurId) {
         Demande demande = getDemandeById(id);
+
+        if (demande.getStatut() == StatutDemande.ANNULEE) {
+            throw new IllegalArgumentException("Une demande annulée ne peut pas être approuvée.");
+        }
+
+        // RG-10 : Vérification du droit de validation par le supérieur direct
+        if (validateurId != null && validationService != null) {
+            Employe validateur = employeRepository.findById(validateurId)
+                    .orElseThrow(() -> new IllegalArgumentException("Validateur introuvable : " + validateurId));
+            validationService.verifierDroitValidation(validateur, demande);
+        }
 
         // Mettre à jour le statut et la date de décision
         demande.setStatut(StatutDemande.APPROUVEE);
@@ -133,6 +153,36 @@ public class DemandeService {
         }
 
         return demandeRepository.save(demande);
+    }
+
+    public Demande approuverDemande(Long id) {
+        return approuverDemande(id, null);
+    }
+
+    // RG-04 & RG-10 : Refus de la demande avec motif
+    public Demande refuserDemande(Long id, Long validateurId, String commentaire) {
+        Demande demande = getDemandeById(id);
+
+        if (demande.getStatut() == StatutDemande.ANNULEE) {
+            throw new IllegalArgumentException("Une demande annulée ne peut pas être refusée.");
+        }
+
+        // RG-10 : Vérification du droit de validation
+        if (validateurId != null && validationService != null) {
+            Employe validateur = employeRepository.findById(validateurId)
+                    .orElseThrow(() -> new IllegalArgumentException("Validateur introuvable : " + validateurId));
+            validationService.verifierDroitValidation(validateur, demande);
+        }
+
+        demande.setStatut(StatutDemande.REFUSEE);
+        demande.setDateDecision(LocalDateTime.now());
+        demande.setCommentaireDecision(commentaire);
+
+        return demandeRepository.save(demande);
+    }
+
+    public Demande refuserDemande(Long id, String commentaire) {
+        return refuserDemande(id, null, commentaire);
     }
 
     // RG-03 : Contrôle obligatoire du justificatif (Scénario 4)

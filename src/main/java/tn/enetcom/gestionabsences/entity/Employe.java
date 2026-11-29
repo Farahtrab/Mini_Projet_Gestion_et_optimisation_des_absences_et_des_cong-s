@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
+import tn.enetcom.gestionabsences.entity.enums.RoleEmploye;
 
 @Entity
 @Table(name = "employe")
@@ -37,6 +38,10 @@ public class Employe {
     @Column(nullable = false)
     private Boolean actif = true;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", length = 20)
+    private RoleEmploye role = RoleEmploye.EMPLOYE;
+
     // Plusieurs employés peuvent appartenir à une équipe
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "equipe_id", nullable = false)
@@ -52,6 +57,11 @@ public class Employe {
 
     public Employe(String matricule, String nom, String prenom, String email, LocalDate dateEmbauche,
             BigDecimal soldeConge, Equipe equipe) {
+        this(matricule, nom, prenom, email, dateEmbauche, soldeConge, equipe, RoleEmploye.EMPLOYE);
+    }
+
+    public Employe(String matricule, String nom, String prenom, String email, LocalDate dateEmbauche,
+            BigDecimal soldeConge, Equipe equipe, RoleEmploye role) {
         this.matricule = matricule;
         this.nom = nom;
         this.prenom = prenom;
@@ -60,6 +70,7 @@ public class Employe {
         this.soldeConge = soldeConge;
         this.equipe = equipe;
         this.actif = true;
+        this.role = (role != null) ? role : RoleEmploye.EMPLOYE;
     }
 
     public Long getId() {
@@ -140,6 +151,22 @@ public class Employe {
 
     public void setDemandes(List<Demande> demandes) {
         this.demandes = demandes;
+    }
+
+    public RoleEmploye getRole() {
+        return role;
+    }
+
+    public void setRole(RoleEmploye role) {
+        this.role = role;
+    }
+
+    public boolean isManager() {
+        return RoleEmploye.MANAGER.equals(this.role);
+    }
+
+    public boolean isRh() {
+        return RoleEmploye.RH.equals(this.role);
     }
 
     /**
