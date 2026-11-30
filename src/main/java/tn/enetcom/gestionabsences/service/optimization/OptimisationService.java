@@ -3,6 +3,7 @@ package tn.enetcom.gestionabsences.service.optimization;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
+import tn.enetcom.gestionabsences.dto.ComparaisonOptimisation;
 import tn.enetcom.gestionabsences.dto.DemandeEvaluee;
 import tn.enetcom.gestionabsences.dto.DemandeScoree;
 import tn.enetcom.gestionabsences.dto.ResultatOptimisation;
@@ -24,18 +26,7 @@ public class OptimisationService {
         this.scoreService = scoreService;
     }
 
-    /**
-     * Algorithme glouton : on trie les demandes par score decroissant,
-     * puis on accorde chacune tant que l'effectif minimal reste respecte.
-     *
-     * @param demandes                 demandes en attente d'une equipe
-     * @param dejaApprouvees           absences deja approuvees de cette equipe
-     * @param effectifEquipe           nombre total de membres de l'equipe
-     * @param effectifMinimal          nombre minimal de presents chaque jour
-     * @param employesAvecCongeAnPasse ids des employes ayant eu un conge le meme
-     *                                 mois l'an dernier (rotation = 0)
-     * @param joursFeries              jours feries (ne comptent pas)
-     */
+    /** Glouton : tri par score decroissant, puis on accorde tant que l'effectif minimal est respecte. */
     public ResultatOptimisation optimiserGlouton(
             List<Demande> demandes,
             List<Demande> dejaApprouvees,
@@ -44,29 +35,75 @@ public class OptimisationService {
             Set<Long> employesAvecCongeAnPasse,
             Set<LocalDate> joursFeries) {
 
-        int absentsMax = effectifEquipe - effectifMinimal;
+        List<DemandeScoree> evaluees = evaluer(demandes, employesAvecCongeAnPasse);
+        evaluees.sort((a, b) -> Integer.compare(b.score(), a.score()));
 
-        // Nombre d'absents par jour, au depart avec les absences deja approuvees
-        Map<LocalDate, Integer> absents = new HashMap<>();
-        for (Demande d : dejaApprouvees) {
-            marquer(absents, d, joursFeries);
-        }
+        return decider(evaluees, dejaApprouvees, effectifEquipe, effectifMinimal, joursFeries);
+    }
 
-        // Calculer le score de chaque demande
+    /** Ordre d'arrivee : meme regle d'effectif minimal, mais sans tri par score. */
+    public ResultatOptimisation traiterParOrdreArrivee(
+            List<Demande> demandes,
+            List<Demande> dejaApprouvees,
+            int effectifEquipe,
+            int effectifMinimal,
+            Set<Long> employesAvecCongeAnPasse,
+            Set<LocalDate> joursFeries) {
+
+        List<Demande> dansLOrdre = new ArrayList<>(demandes);
+        dansLOrdre.sort(Comparator.comparing(Demande::getDateCreation));
+
+        List<DemandeScoree> evaluees = evaluer(dansLOrdre, employesAvecCongeAnPasse);
+
+        return decider(evaluees, dejaApprouvees, effectifEquipe, effectifMinimal, joursFeries);
+    }
+
+    /** Les deux methodes cote a cote, pour l'ecran de comparaison. */
+    public ComparaisonOptimisation comparer(
+            List<Demande> demandes,
+            List<Demande> dejaApprouvees,
+            int effectifEquipe,
+            int effectifMinimal,
+            Set<Long> employesAvecCongeAnPasse,
+            Set<LocalDate> joursFeries) {
+
+        return new ComparaisonOptimisation(
+                optimiserGlouton(demandes, dejaApprouvees, effectifEquipe, effectifMinimal,
+                        employesAvecCongeAnPasse, joursFeries),
+                traiterParOrdreArrivee(demandes, dejaApprouvees, effectifEquipe, effectifMinimal,
+                        employesAvecCongeAnPasse, joursFeries));
+    }
+
+    /** Donne a chaque demande son score et son nombre de jours ouvres (ordre conserve). */
+    private List<DemandeScoree> evaluer(List<Demande> demandes, Set<Long> employesAvecCongeAnPasse) {
         List<DemandeScoree> evaluees = new ArrayList<>();
         for (Demande d : demandes) {
             boolean congeAnPasse = employesAvecCongeAnPasse.contains(d.getEmploye().getId());
             int score = scoreService.calculerScore(d.getEmploye().getAnciennete(), congeAnPasse);
             evaluees.add(new DemandeScoree(d, score, d.getDuree().intValue()));
         }
+        return evaluees;
+    }
 
-        // Trier par score decroissant (le tri conserve l'ordre d'arrivee en cas d'egalite)
-        evaluees.sort((a, b) -> Integer.compare(b.score(), a.score()));
+    /** Parcourt les demandes dans l'ordre donne et accorde chacune si l'effectif minimal le permet. */
+    private ResultatOptimisation decider(
+            List<DemandeScoree> dansLOrdre,
+            List<Demande> dejaApprouvees,
+            int effectifEquipe,
+            int effectifMinimal,
+            Set<LocalDate> joursFeries) {
+
+        int absentsMax = effectifEquipe - effectifMinimal;
+
+        Map<LocalDate, Integer> absents = new HashMap<>();
+        for (Demande d : dejaApprouvees) {
+            marquer(absents, d, joursFeries);
+        }
 
         List<DemandeScoree> accordees = new ArrayList<>();
         List<DemandeScoree> refusees = new ArrayList<>();
 
-        for (DemandeScoree e : evaluees) {
+        for (DemandeScoree e : dansLOrdre) {
             if (peutEtreAccordee(e.demande(), absents, absentsMax, joursFeries)) {
                 marquer(absents, e.demande(), joursFeries);
                 accordees.add(e);
@@ -79,12 +116,10 @@ public class OptimisationService {
         for (DemandeScoree e : accordees) {
             pourValeur.add(new DemandeEvaluee(e.score(), e.joursOuvres()));
         }
-        int valeur = scoreService.valeurPlanification(pourValeur);
 
-        return new ResultatOptimisation(accordees, refusees, valeur);
+        return new ResultatOptimisation(accordees, refusees, scoreService.valeurPlanification(pourValeur));
     }
 
-    /** Vrai si, chaque jour ouvre de la demande, un absent de plus reste dans la limite. */
     private boolean peutEtreAccordee(Demande d, Map<LocalDate, Integer> absents,
             int absentsMax, Set<LocalDate> joursFeries) {
         for (LocalDate jour = d.getDateDebut(); !jour.isAfter(d.getDateFin()); jour = jour.plusDays(1)) {
@@ -95,7 +130,6 @@ public class OptimisationService {
         return true;
     }
 
-    /** Ajoute un absent sur chaque jour ouvre de la demande. */
     private void marquer(Map<LocalDate, Integer> absents, Demande d, Set<LocalDate> joursFeries) {
         for (LocalDate jour = d.getDateDebut(); !jour.isAfter(d.getDateFin()); jour = jour.plusDays(1)) {
             if (estJourOuvre(jour, joursFeries)) {
