@@ -77,8 +77,8 @@ public class OptimisationPlanService {
         List<Demande> candidates = demandeRepository.findByEquipeIdAndStatutAndTypeAndPeriode(
                 teamId, StatutDemande.EN_ATTENTE, TypeAbsence.CONGE_PAYE, debut, fin);
 
-        // 1. Exécution de l'algorithme glouton (priorité par score décroissant)
-        ResultatOptimisation glouton = optimisationService.optimiserGlouton(
+        // 1. Exécution du pipeline Glouton + Recherche Locale (M5)
+        ResultatOptimisation optimisee = optimisationService.optimiserAvecRechercheLocale(
                 candidates, dejaApprouvees, totalStaff, minStaff, employesAvecCongeAnPasse, joursFeries);
 
         // 2. Exécution de l'algorithme FIFO (ordre d'arrivée) pour comparaison
@@ -86,10 +86,10 @@ public class OptimisationPlanService {
                 candidates, dejaApprouvees, totalStaff, minStaff, employesAvecCongeAnPasse, joursFeries);
 
         // Transformation en DTOs
-        List<DemandeOptimiseeItemDto> items = convertirItems(glouton, employesAvecCongeAnPasse, minStaff, totalStaff);
+        List<DemandeOptimiseeItemDto> items = convertirItems(optimisee, employesAvecCongeAnPasse, minStaff, totalStaff);
         List<DemandeOptimiseeItemDto> fifoItems = convertirItems(fifo, employesAvecCongeAnPasse, minStaff, totalStaff);
 
-        int gain = glouton.valeur() - fifo.valeur();
+        int gain = optimisee.valeur() - fifo.valeur();
 
         return new PlanOptimisationResponseDto(
                 teamId,
@@ -98,11 +98,11 @@ public class OptimisationPlanService {
                 totalStaff,
                 minStaff,
                 items,
-                glouton.valeur(),
+                optimisee.valeur(),
                 fifoItems,
                 fifo.valeur(),
                 gain,
-                "Algorithme glouton (priorité décroissante)"
+                "Glouton + recherche locale"
         );
     }
 
