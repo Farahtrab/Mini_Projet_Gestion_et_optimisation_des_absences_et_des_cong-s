@@ -11,6 +11,7 @@ import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
+import tn.enetcom.gestionabsences.dto.ComparaisonOptimisation;
 import tn.enetcom.gestionabsences.dto.DemandeEvaluee;
 import tn.enetcom.gestionabsences.dto.DemandeScoree;
 import tn.enetcom.gestionabsences.dto.ResultatOptimisation;
@@ -18,6 +19,13 @@ import tn.enetcom.gestionabsences.entity.Demande;
 
 @Service
 public class OptimisationService {
+
+    private static final Comparator<DemandeScoree> ORDRE_ARRIVEE = (a, b) -> {
+        if (a.demande().getDateCreation() != null && b.demande().getDateCreation() != null) {
+            return a.demande().getDateCreation().compareTo(b.demande().getDateCreation());
+        }
+        return 0;
+    };
 
     private final ScoreService scoreService;
 
@@ -102,7 +110,6 @@ public class OptimisationService {
             for (int i = 0; i < meilleuresAccordees.size(); i++) {
                 DemandeScoree retiree = meilleuresAccordees.get(i);
 
-                // Construire la charge sans la demande retiree
                 List<DemandeScoree> baseAccordees = new ArrayList<>(meilleuresAccordees);
                 baseAccordees.remove(i);
                 Map<LocalDate, Integer> baseAbsents = initialiserAbsents(dejaApprouvees, baseAccordees, joursFeries);
@@ -113,7 +120,6 @@ public class OptimisationService {
                         continue;
                     }
 
-                    // Essayer d'inserer la demande entrante puis combler avec d'autres refusees compatibles
                     Map<LocalDate, Integer> essaiAbsents = new HashMap<>(baseAbsents);
                     marquer(essaiAbsents, entrante.demande(), joursFeries);
 
@@ -126,7 +132,6 @@ public class OptimisationService {
                             autresRefusees.add(meilleuresRefusees.get(k));
                         }
                     }
-                    // Prioriser les demandes offrant le meilleur gain lors du comblement
                     autresRefusees.sort(Comparator
                             .comparingInt((DemandeScoree d) -> scoreService.valeurDemande(d.score(), d.joursOuvres()))
                             .reversed()
@@ -164,11 +169,9 @@ public class OptimisationService {
     }
 
     /**
-     * Algorithme FIFO (Premier arrive, premier servi) pour comparaison :
-     * on evalue les demandes dans l'ordre de depot (dateCreation croissante),
-     * puis on accorde chacune tant que l'effectif minimal reste respecte.
+     * Ordre d'arrivee (FIFO) : meme regle d'effectif minimal, mais sans tri par score.
      */
-    public ResultatOptimisation optimiserFIFO(
+    public ResultatOptimisation traiterParOrdreArrivee(
             List<Demande> demandes,
             List<Demande> dejaApprouvees,
             int effectifEquipe,
@@ -183,12 +186,37 @@ public class OptimisationService {
                 effectifMinimal,
                 employesAvecCongeAnPasse,
                 joursFeries,
-                (a, b) -> {
-                    if (a.demande().getDateCreation() != null && b.demande().getDateCreation() != null) {
-                        return a.demande().getDateCreation().compareTo(b.demande().getDateCreation());
-                    }
-                    return 0;
-                });
+                ORDRE_ARRIVEE);
+    }
+
+    /** Alias conserve pour compatibilite interne : delegue a traiterParOrdreArrivee. */
+    public ResultatOptimisation optimiserFIFO(
+            List<Demande> demandes,
+            List<Demande> dejaApprouvees,
+            int effectifEquipe,
+            int effectifMinimal,
+            Set<Long> employesAvecCongeAnPasse,
+            Set<LocalDate> joursFeries) {
+
+        return traiterParOrdreArrivee(
+                demandes, dejaApprouvees, effectifEquipe, effectifMinimal,
+                employesAvecCongeAnPasse, joursFeries);
+    }
+
+    /** Les deux methodes cote a cote (Glouton + Recherche locale vs Ordre d'arrivee), pour comparaison. */
+    public ComparaisonOptimisation comparer(
+            List<Demande> demandes,
+            List<Demande> dejaApprouvees,
+            int effectifEquipe,
+            int effectifMinimal,
+            Set<Long> employesAvecCongeAnPasse,
+            Set<LocalDate> joursFeries) {
+
+        return new ComparaisonOptimisation(
+                optimiserAvecRechercheLocale(demandes, dejaApprouvees, effectifEquipe, effectifMinimal,
+                        employesAvecCongeAnPasse, joursFeries),
+                traiterParOrdreArrivee(demandes, dejaApprouvees, effectifEquipe, effectifMinimal,
+                        employesAvecCongeAnPasse, joursFeries));
     }
 
     private ResultatOptimisation evaluerSelonOrdre(
@@ -249,7 +277,6 @@ public class OptimisationService {
         return scoreService.valeurPlanification(pourValeur);
     }
 
-    /** Vrai si, chaque jour ouvre de la demande, un absent de plus reste dans la limite. */
     private boolean peutEtreAccordee(Demande d, Map<LocalDate, Integer> absents,
             int absentsMax, Set<LocalDate> joursFeries) {
         for (LocalDate jour = d.getDateDebut(); !jour.isAfter(d.getDateFin()); jour = jour.plusDays(1)) {
@@ -260,7 +287,6 @@ public class OptimisationService {
         return true;
     }
 
-    /** Ajoute un absent sur chaque jour ouvre de la demande. */
     private void marquer(Map<LocalDate, Integer> absents, Demande d, Set<LocalDate> joursFeries) {
         for (LocalDate jour = d.getDateDebut(); !jour.isAfter(d.getDateFin()); jour = jour.plusDays(1)) {
             if (estJourOuvre(jour, joursFeries)) {
