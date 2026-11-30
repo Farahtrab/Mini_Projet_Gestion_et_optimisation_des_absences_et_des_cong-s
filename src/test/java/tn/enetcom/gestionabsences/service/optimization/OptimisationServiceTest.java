@@ -62,4 +62,18 @@ class OptimisationServiceTest {
         assertEquals(2, r.refusees().size());
         assertEquals(75, r.valeur()); // 8 x 5 + 7 x 5
     }
+
+    @Test
+    void scenario5_fifoSeulPaulEstAccorde() {
+        Set<Long> congeAnPasse = Set.of(3L, 5L);
+
+        ResultatOptimisation r = service.optimiserFIFO(
+                quatreDemandesDansLOrdreDArrivee(), List.of(), 5, 4, congeAnPasse, Set.of());
+
+        assertEquals(1, r.accordees().size());
+        assertEquals(5L, r.accordees().get(0).demande().getEmploye().getId()); // Paul est le premier arrivé
+        assertEquals(1, r.accordees().get(0).score());
+        assertEquals(3, r.refusees().size());
+        assertEquals(5, r.valeur()); // Valeur = 1 x 5 = 5
+    }
 }

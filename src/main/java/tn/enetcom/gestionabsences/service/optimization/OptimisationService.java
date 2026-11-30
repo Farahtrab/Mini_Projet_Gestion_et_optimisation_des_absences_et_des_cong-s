@@ -84,6 +84,62 @@ public class OptimisationService {
         return new ResultatOptimisation(accordees, refusees, valeur);
     }
 
+    /**
+     * Algorithme FIFO (Premier arrive, premier servi) pour comparaison :
+     * on evalue les demandes dans l'ordre de depot (dateCreation croissante),
+     * puis on accorde chacune tant que l'effectif minimal reste respecte.
+     */
+    public ResultatOptimisation optimiserFIFO(
+            List<Demande> demandes,
+            List<Demande> dejaApprouvees,
+            int effectifEquipe,
+            int effectifMinimal,
+            Set<Long> employesAvecCongeAnPasse,
+            Set<LocalDate> joursFeries) {
+
+        int absentsMax = effectifEquipe - effectifMinimal;
+
+        Map<LocalDate, Integer> absents = new HashMap<>();
+        for (Demande d : dejaApprouvees) {
+            marquer(absents, d, joursFeries);
+        }
+
+        List<DemandeScoree> evaluees = new ArrayList<>();
+        for (Demande d : demandes) {
+            boolean congeAnPasse = employesAvecCongeAnPasse.contains(d.getEmploye().getId());
+            int score = scoreService.calculerScore(d.getEmploye().getAnciennete(), congeAnPasse);
+            evaluees.add(new DemandeScoree(d, score, d.getDuree().intValue()));
+        }
+
+        // Si dateCreation est present, trier par date de depot croissante (FIFO)
+        evaluees.sort((a, b) -> {
+            if (a.demande().getDateCreation() != null && b.demande().getDateCreation() != null) {
+                return a.demande().getDateCreation().compareTo(b.demande().getDateCreation());
+            }
+            return 0;
+        });
+
+        List<DemandeScoree> accordees = new ArrayList<>();
+        List<DemandeScoree> refusees = new ArrayList<>();
+
+        for (DemandeScoree e : evaluees) {
+            if (peutEtreAccordee(e.demande(), absents, absentsMax, joursFeries)) {
+                marquer(absents, e.demande(), joursFeries);
+                accordees.add(e);
+            } else {
+                refusees.add(e);
+            }
+        }
+
+        List<DemandeEvaluee> pourValeur = new ArrayList<>();
+        for (DemandeScoree e : accordees) {
+            pourValeur.add(new DemandeEvaluee(e.score(), e.joursOuvres()));
+        }
+        int valeur = scoreService.valeurPlanification(pourValeur);
+
+        return new ResultatOptimisation(accordees, refusees, valeur);
+    }
+
     /** Vrai si, chaque jour ouvre de la demande, un absent de plus reste dans la limite. */
     private boolean peutEtreAccordee(Demande d, Map<LocalDate, Integer> absents,
             int absentsMax, Set<LocalDate> joursFeries) {
