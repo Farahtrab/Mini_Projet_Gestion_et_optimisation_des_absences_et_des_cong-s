@@ -3,7 +3,7 @@ import { store } from '../store.js'
 import { alertBox, avatar, badge, balanceGauge, button, card, esc, field, input, option, pageHeader, select, stat, table, td, toast } from '../ui.js'
 import { barChart, compareChart, donutChart, lineChart } from '../charts.js'
 
-const optimizationState = { from: '2027-08-16', to: '2027-08-20', plan: null, running: false, applying: false, done: false }
+const optimizationState = { from: '2027-08-16', to: '2027-08-20', plan: null, emptyMsg: '', running: false, applying: false, done: false }
 const statsState = { ym: '2027-07', teamId: '', type: 'all' }
 
 function resolveTeamId(team) {
@@ -45,7 +45,7 @@ export function optimizationPage() {
   const pendingRows = [...pending].sort((a, b) => a.createdAt - b.createdAt).map((request) => `<tr>${td(esc(userOf(db, request.userId)?.name), 'font-medium')}${td(esc(fmtRange(request.start, request.end)))}${td(request.days)}${td(esc(fmtTime(request.createdAt)))}</tr>`).join('')
   let result = ''
   if (optimizationState.running) result = `<div class="mt-6">${alertBox("Évaluation des priorités, des soldes et de la couverture quotidienne de l'équipe…", 'blue', 'Optimisation en cours')}</div>`
-  else if (!optimizationState.plan) result = card(`<h2 class="px-5 pt-5 font-bold">Demandes concurrentes sur la période</h2>${table(['Employé', 'Période', 'Jours', 'Déposée le'], pendingRows, 'Aucune demande locale en attente sur cette période (cliquez sur « Lancer l\'optimisation » pour interroger la base).')}`, 'mt-6', false)
+  else if (!optimizationState.plan) result = `${optimizationState.emptyMsg ? `<div class="mt-6">${alertBox(esc(optimizationState.emptyMsg), 'amber', 'Aucune demande en attente')}</div>` : ''}${card(`<h2 class="px-5 pt-5 font-bold">Demandes concurrentes sur la période</h2>${table(['Employé', 'Période', 'Jours', 'Déposée le'], pendingRows, 'Aucune demande locale en attente sur cette période (cliquez sur « Lancer l\'optimisation » pour interroger la base).')}`, 'mt-6', false)}`
   else {
     const plan = optimizationState.plan
     const block = (title, subtitle, items, highlight) => card(`<div class="px-5 pt-5"><h2 class="font-bold">${esc(title)}</h2><p class="text-xs text-muted">${esc(subtitle)}</p></div>${table(['Employé', 'Score', 'Valeur', 'Décision'], items.map((item) => `<tr>${td(`<span class="font-medium">${esc(item.employeNom || userOf(db, item.req?.userId)?.name)}</span><span class="block text-xs text-muted">${item.days ?? item.req?.days} j · ${item.rotation ? 'rotation +5' : 'pas de rotation'}</span>`)}${td(item.score)}${td(item.value)}${td(item.granted ? badge('Accordée', 'green') : `${badge('Refusée', 'red')}<span class="mt-0.5 block text-xs text-muted">${esc(item.why)}</span>`)}</tr>`).join(''))}`, highlight ? 'ring-2 ring-brand-500/30' : '', false)
@@ -57,11 +57,12 @@ export function optimizationPage() {
   return {
     html: `${pageHeader('Planification optimisée', "En période de forte demande, accorde le maximum de demandes en respectant l'effectif minimal et l'équité entre employés.")}${card(`<div class="flex flex-wrap items-end gap-4">${field('Semaine du (lundi)', input(`name="from" type="date" value="${optimizationState.from}"`))}${field('Au', input(`name="to" type="date" value="${optimizationState.to}"`))}${button(optimizationState.running ? 'Calcul de la proposition…' : "Lancer l'optimisation", { attrs: `data-run-opt ${optimizationState.running ? 'disabled' : ''}`, iconName: 'wand' })}<p class="pb-2 text-sm text-muted">${staffSummary}</p></div>`)}${result}`,
     mount(root) {
-      root.querySelector('[name=from]').addEventListener('change', (event) => { const monday = addDays(event.target.value, -dow(event.target.value)); optimizationState.from = monday; optimizationState.to = addDays(monday, 4); optimizationState.plan = null; optimizationState.done = false; window.dispatchEvent(new Event('app:render')) })
-      root.querySelector('[name=to]').addEventListener('change', (event) => { optimizationState.to = event.target.value; optimizationState.plan = null; optimizationState.done = false; window.dispatchEvent(new Event('app:render')) })
+      root.querySelector('[name=from]').addEventListener('change', (event) => { const monday = addDays(event.target.value, -dow(event.target.value)); optimizationState.from = monday; optimizationState.to = addDays(monday, 4); optimizationState.plan = null; optimizationState.emptyMsg = ''; optimizationState.done = false; window.dispatchEvent(new Event('app:render')) })
+      root.querySelector('[name=to]').addEventListener('change', (event) => { optimizationState.to = event.target.value; optimizationState.plan = null; optimizationState.emptyMsg = ''; optimizationState.done = false; window.dispatchEvent(new Event('app:render')) })
       root.querySelector('[data-run-opt]')?.addEventListener('click', async () => {
         optimizationState.running = true
         optimizationState.done = false
+        optimizationState.emptyMsg = ''
         window.dispatchEvent(new Event('app:render'))
         try {
           const response = await fetch('/api/optimisation/lancer', {
@@ -93,6 +94,7 @@ export function optimizationPage() {
             optimizationState.plan = optimize(store.db, team.id, optimizationState.from, optimizationState.to)
           } else {
             optimizationState.plan = null
+            optimizationState.emptyMsg = `Aucune demande de congé payé EN_ATTENTE trouvée en base de données pour cette équipe entre le ${optimizationState.from} et le ${optimizationState.to}.`
             toast({ tone: 'info', title: 'Aucune demande concurrente', text: 'Aucune demande de congé payé en attente sur cette période.' })
           }
         } catch (err) {
