@@ -3,8 +3,39 @@ import { store } from '../store.js'
 import { alertBox, avatar, badge, balanceGauge, button, card, esc, field, input, option, pageHeader, select, stat, table, td, toast } from '../ui.js'
 import { barChart, compareChart, donutChart, lineChart } from '../charts.js'
 
-const optimizationState = { from: '2027-08-16', to: '2027-08-20', plan: null, running: false, done: false }
+const optimizationState = { from: '2027-08-16', to: '2027-08-20', plan: null, running: false, applying: false, done: false }
 const statsState = { ym: '2027-07', teamId: '', type: 'all' }
+
+function resolveTeamId(team) {
+  const numeric = Number(team?.id)
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : 1
+}
+
+function mapApiItem(db, item) {
+  const localUser = db.users.find((u) =>
+    item.employeNom && item.employeNom.toLowerCase().includes(u.name.toLowerCase())
+  )
+  const localReq = localUser && db.reqs.find((r) =>
+    r.userId === localUser.id && r.status === 'pending' && r.start === item.dateDebut && r.end === item.dateFin
+  )
+  return {
+    demandeId: item.demandeId,
+    employeNom: item.employeNom,
+    days: item.joursOuvres,
+    score: item.score,
+    rotation: item.rotation,
+    value: item.valeur,
+    granted: item.granted,
+    why: item.motifRefus || '',
+    req: localReq || {
+      id: item.demandeId,
+      userId: localUser?.id,
+      days: item.joursOuvres,
+      start: item.dateDebut,
+      end: item.dateFin,
+    },
+  }
+}
 
 export function optimizationPage() {
   const { db, me } = store
@@ -14,20 +45,107 @@ export function optimizationPage() {
   const pendingRows = [...pending].sort((a, b) => a.createdAt - b.createdAt).map((request) => `<tr>${td(esc(userOf(db, request.userId)?.name), 'font-medium')}${td(esc(fmtRange(request.start, request.end)))}${td(request.days)}${td(esc(fmtTime(request.createdAt)))}</tr>`).join('')
   let result = ''
   if (optimizationState.running) result = `<div class="mt-6">${alertBox("Évaluation des priorités, des soldes et de la couverture quotidienne de l'équipe…", 'blue', 'Optimisation en cours')}</div>`
-  else if (!optimizationState.plan) result = card(`<h2 class="px-5 pt-5 font-bold">Demandes concurrentes sur la période</h2>${table(['Employé', 'Période', 'Jours', 'Déposée le'], pendingRows, 'Aucune demande en attente sur cette période.')}`, 'mt-6', false)
+  else if (!optimizationState.plan) result = card(`<h2 class="px-5 pt-5 font-bold">Demandes concurrentes sur la période</h2>${table(['Employé', 'Période', 'Jours', 'Déposée le'], pendingRows, 'Aucune demande locale en attente sur cette période (cliquez sur « Lancer l\'optimisation » pour interroger la base).')}`, 'mt-6', false)
   else {
     const plan = optimizationState.plan
-    const block = (title, subtitle, items, highlight) => card(`<div class="px-5 pt-5"><h2 class="font-bold">${esc(title)}</h2><p class="text-xs text-muted">${esc(subtitle)}</p></div>${table(['Employé', 'Score', 'Valeur', 'Décision'], items.map((item) => `<tr>${td(`<span class="font-medium">${esc(userOf(db, item.req.userId)?.name)}</span><span class="block text-xs text-muted">${item.req.days} j · ${item.rotation ? 'rotation +5' : 'pas de rotation'}</span>`)}${td(item.score)}${td(item.value)}${td(item.granted ? badge('Accordée', 'green') : `${badge('Refusée', 'red')}<span class="mt-0.5 block text-xs text-muted">${esc(item.why)}</span>`)}</tr>`).join(''))}`, highlight ? 'ring-2 ring-brand-500/30' : '', false)
-    result = `<div class="mt-6 space-y-6"><div class="grid gap-4 md:grid-cols-3">${stat('Valeur de la planification optimisée', plan.value, `${plan.items.filter((item) => item.granted).length} demande(s) accordée(s)`)}${stat("Traitement par ordre d'arrivée", plan.fifoValue, `${plan.fifo.filter((item) => item.granted).length} demande(s) accordée(s)`)}${stat('Gain', `${plan.value - plan.fifoValue >= 0 ? '+' : ''}${plan.value - plan.fifoValue}`, 'Valeur = Σ score × jours ouvrés accordés')}</div><div class="grid gap-6 xl:grid-cols-2">${block('Proposition optimisée', plan.method, plan.items, true)}${block("Comparaison : ordre d'arrivée", 'Première demande déposée, première servie', plan.fifo, false)}</div>${alertBox("La rotation vaut 1 si l'employé n'a eu aucun congé accordé le même mois l'an dernier. L'effectif minimal n'est jamais violé.", 'blue', 'Priorité = 5 × rotation + min(ancienneté, 10)')}<div class="flex justify-end gap-2">${button('Annuler', { variant: 'secondary', attrs: 'data-plan-cancel' })}${button(optimizationState.done ? 'Planification validée' : 'Valider la proposition', { attrs: `data-plan-apply ${optimizationState.done ? 'disabled' : ''}` })}</div></div>`
+    const block = (title, subtitle, items, highlight) => card(`<div class="px-5 pt-5"><h2 class="font-bold">${esc(title)}</h2><p class="text-xs text-muted">${esc(subtitle)}</p></div>${table(['Employé', 'Score', 'Valeur', 'Décision'], items.map((item) => `<tr>${td(`<span class="font-medium">${esc(item.employeNom || userOf(db, item.req?.userId)?.name)}</span><span class="block text-xs text-muted">${item.days ?? item.req?.days} j · ${item.rotation ? 'rotation +5' : 'pas de rotation'}</span>`)}${td(item.score)}${td(item.value)}${td(item.granted ? badge('Accordée', 'green') : `${badge('Refusée', 'red')}<span class="mt-0.5 block text-xs text-muted">${esc(item.why)}</span>`)}</tr>`).join(''))}`, highlight ? 'ring-2 ring-brand-500/30' : '', false)
+    result = `<div class="mt-6 space-y-6"><div class="grid gap-4 md:grid-cols-3">${stat('Valeur de la planification optimisée', plan.value, `${plan.items.filter((item) => item.granted).length} demande(s) accordée(s)`)}${stat("Traitement par ordre d'arrivée", plan.fifoValue, `${plan.fifo.filter((item) => item.granted).length} demande(s) accordée(s)`)}${stat('Gain', `${plan.value - plan.fifoValue >= 0 ? '+' : ''}${plan.value - plan.fifoValue}`, 'Valeur = Σ score × jours ouvrés accordés')}</div><div class="grid gap-6 xl:grid-cols-2">${block('Proposition optimisée', plan.method, plan.items, true)}${block("Comparaison : ordre d'arrivée", 'Première demande déposée, première servie', plan.fifo, false)}</div>${alertBox("La rotation vaut 1 si l'employé n'a eu aucun congé accordé le même mois l'an dernier. L'effectif minimal n'est jamais violé.", 'blue', 'Priorité = 5 × rotation + min(ancienneté, 10)')}<div class="flex justify-end gap-2">${button('Annuler', { variant: 'secondary', attrs: 'data-plan-cancel' })}${button(optimizationState.done ? 'Planification validée' : optimizationState.applying ? 'Validation…' : 'Valider la proposition', { attrs: `data-plan-apply ${optimizationState.done || optimizationState.applying ? 'disabled' : ''}` })}</div></div>`
   }
+  const staffSummary = optimizationState.plan
+    ? `${optimizationState.plan.items.length} demande(s) évaluée(s) · effectif minimal ${optimizationState.plan.minStaff ?? team.minStaff}/${optimizationState.plan.totalStaff ?? members(db, team.id).length}`
+    : `${pending.length} demande(s) locale(s) · effectif minimal ${team.minStaff}/${members(db, team.id).length}`
   return {
-    html: `${pageHeader('Planification optimisée', "En période de forte demande, accorde le maximum de demandes en respectant l'effectif minimal et l'équité entre employés.")}${card(`<div class="flex flex-wrap items-end gap-4">${field('Semaine du (lundi)', input(`name="from" type="date" value="${optimizationState.from}"`))}${field('Au', input(`name="to" type="date" value="${optimizationState.to}"`))}${button(optimizationState.running ? 'Calcul de la proposition…' : "Lancer l'optimisation", { attrs: `data-run-opt ${!pending.length || optimizationState.running ? 'disabled' : ''}`, iconName: 'wand' })}<p class="pb-2 text-sm text-muted">${pending.length} demande(s) concurrente(s) · effectif minimal ${team.minStaff}/${members(db, team.id).length}</p></div>`)}${result}`,
+    html: `${pageHeader('Planification optimisée', "En période de forte demande, accorde le maximum de demandes en respectant l'effectif minimal et l'équité entre employés.")}${card(`<div class="flex flex-wrap items-end gap-4">${field('Semaine du (lundi)', input(`name="from" type="date" value="${optimizationState.from}"`))}${field('Au', input(`name="to" type="date" value="${optimizationState.to}"`))}${button(optimizationState.running ? 'Calcul de la proposition…' : "Lancer l'optimisation", { attrs: `data-run-opt ${optimizationState.running ? 'disabled' : ''}`, iconName: 'wand' })}<p class="pb-2 text-sm text-muted">${staffSummary}</p></div>`)}${result}`,
     mount(root) {
-      root.querySelector('[name=from]').addEventListener('change', (event) => { const monday = addDays(event.target.value, -dow(event.target.value)); optimizationState.from = monday; optimizationState.to = addDays(monday, 4); optimizationState.plan = null; window.dispatchEvent(new Event('app:render')) })
-      root.querySelector('[name=to]').addEventListener('change', (event) => { optimizationState.to = event.target.value; optimizationState.plan = null; window.dispatchEvent(new Event('app:render')) })
-      root.querySelector('[data-run-opt]')?.addEventListener('click', () => { optimizationState.running = true; optimizationState.done = false; window.dispatchEvent(new Event('app:render')); setTimeout(() => { optimizationState.plan = optimize(store.db, team.id, optimizationState.from, optimizationState.to); optimizationState.running = false; window.dispatchEvent(new Event('app:render')) }, 450) })
-      root.querySelector('[data-plan-cancel]')?.addEventListener('click', () => { optimizationState.plan = null; window.dispatchEvent(new Event('app:render')) })
-      root.querySelector('[data-plan-apply]')?.addEventListener('click', () => { store.applyPlan(optimizationState.plan); optimizationState.done = true; toast({ tone: 'ok', title: 'Planification appliquée', text: 'Les employés ont été notifiés par e-mail.' }) })
+      root.querySelector('[name=from]').addEventListener('change', (event) => { const monday = addDays(event.target.value, -dow(event.target.value)); optimizationState.from = monday; optimizationState.to = addDays(monday, 4); optimizationState.plan = null; optimizationState.done = false; window.dispatchEvent(new Event('app:render')) })
+      root.querySelector('[name=to]').addEventListener('change', (event) => { optimizationState.to = event.target.value; optimizationState.plan = null; optimizationState.done = false; window.dispatchEvent(new Event('app:render')) })
+      root.querySelector('[data-run-opt]')?.addEventListener('click', async () => {
+        optimizationState.running = true
+        optimizationState.done = false
+        window.dispatchEvent(new Event('app:render'))
+        try {
+          const response = await fetch('/api/optimisation/lancer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              teamId: resolveTeamId(team),
+              dateDebut: optimizationState.from,
+              dateFin: optimizationState.to,
+            }),
+          })
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          const apiPlan = await response.json()
+          if (apiPlan.items && apiPlan.items.length > 0) {
+            optimizationState.plan = {
+              fromBackend: true,
+              teamId: team.id,
+              from: apiPlan.dateDebut,
+              to: apiPlan.dateFin,
+              totalStaff: apiPlan.effectifTotal,
+              minStaff: apiPlan.effectifMinimal,
+              items: apiPlan.items.map((it) => mapApiItem(store.db, it)),
+              value: apiPlan.valeurOptimisee,
+              fifo: (apiPlan.fifo || []).map((it) => mapApiItem(store.db, it)),
+              fifoValue: apiPlan.valeurFifo,
+              method: `${apiPlan.methode || 'Algorithme glouton'} (API Spring Boot)`,
+            }
+          } else if (pending.length > 0) {
+            optimizationState.plan = optimize(store.db, team.id, optimizationState.from, optimizationState.to)
+          } else {
+            optimizationState.plan = null
+            toast({ tone: 'info', title: 'Aucune demande concurrente', text: 'Aucune demande de congé payé en attente sur cette période.' })
+          }
+        } catch (err) {
+          console.warn('Optimisation API fallback:', err)
+          if (pending.length > 0) {
+            optimizationState.plan = optimize(store.db, team.id, optimizationState.from, optimizationState.to)
+          } else {
+            optimizationState.plan = null
+            toast({ tone: 'err', title: 'Erreur serveur', text: "Impossible d'exécuter l'optimisation côté serveur." })
+          }
+        } finally {
+          optimizationState.running = false
+          window.dispatchEvent(new Event('app:render'))
+        }
+      })
+      root.querySelector('[data-plan-cancel]')?.addEventListener('click', () => { optimizationState.plan = null; optimizationState.done = false; window.dispatchEvent(new Event('app:render')) })
+      root.querySelector('[data-plan-apply]')?.addEventListener('click', async () => {
+        const plan = optimizationState.plan
+        if (!plan || optimizationState.done || optimizationState.applying) return
+        if (plan.fromBackend) {
+          optimizationState.applying = true
+          window.dispatchEvent(new Event('app:render'))
+          try {
+            const demandesAccordeesIds = plan.items.filter((item) => item.granted && item.demandeId).map((item) => item.demandeId)
+            const demandesRefuseesIds = plan.items.filter((item) => !item.granted && item.demandeId).map((item) => item.demandeId)
+            const response = await fetch('/api/optimisation/valider', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                demandesAccordeesIds,
+                demandesRefuseesIds,
+                commentaire: 'Planification optimisée validée',
+              }),
+            })
+            if (!response.ok) throw new Error(`HTTP ${response.status}`)
+            const validation = await response.json()
+            store.applyPlan(plan)
+            optimizationState.done = true
+            toast({ tone: 'ok', title: 'Planification validée', text: validation.message || 'Décisions enregistrées en base.' })
+          } catch (err) {
+            console.error('Validation API error:', err)
+            toast({ tone: 'err', title: 'Erreur de validation', text: "Impossible d'enregistrer les décisions en base de données." })
+          } finally {
+            optimizationState.applying = false
+            window.dispatchEvent(new Event('app:render'))
+          }
+        } else {
+          store.applyPlan(plan)
+          optimizationState.done = true
+          window.dispatchEvent(new Event('app:render'))
+          toast({ tone: 'ok', title: 'Planification appliquée', text: 'Les employés ont été notifiés par e-mail.' })
+        }
+      })
     },
   }
 }
