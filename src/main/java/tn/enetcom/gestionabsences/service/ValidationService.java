@@ -1,10 +1,18 @@
 package tn.enetcom.gestionabsences.service;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import tn.enetcom.gestionabsences.dto.DecisionDto;
 import tn.enetcom.gestionabsences.dto.DemandeAValiderDto;
@@ -14,27 +22,41 @@ import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.enums.Role;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
+import tn.enetcom.gestionabsences.entity.enums.TypeAction;
 import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.repository.ValidationRepository;
 import tn.enetcom.gestionabsences.service.exception.AccesInterditException;
 import tn.enetcom.gestionabsences.service.exception.RegleMetierException;
 import tn.enetcom.gestionabsences.service.exception.RessourceIntrouvableException;
+import tn.enetcom.gestionabsences.service.journal.JournalService;
+import tn.enetcom.gestionabsences.service.notification.NotificationService;
 
 /**
  * Validation des demandes.
  * - Manager : demandes en attente des employés de son équipe. Il ne peut pas valider sa propre demande.
  * - RH : demandes en attente des managers (celles que leur manager ne peut pas valider lui-même).
+ *
+ * Après chaque décision (approbation ou refus), un mail part vers l'employé (NotificationService)
+ * et une ligne est écrite dans le journal des actions (JournalService), une fois la base à jour.
  */
 @Service
 @Transactional
 public class ValidationService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ValidationService.class);
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH);
+
     private final ValidationRepository demandeRepository;
     private final EmployeRepository employeRepository;
+    private final NotificationService notifications;
+    private final JournalService journal;
 
-    public ValidationService(ValidationRepository demandeRepository, EmployeRepository employeRepository) {
+    public ValidationService(ValidationRepository demandeRepository, EmployeRepository employeRepository,
+            NotificationService notifications, JournalService journal) {
         this.demandeRepository = demandeRepository;
         this.employeRepository = employeRepository;
+        this.notifications = notifications;
+        this.journal = journal;
     }
 
     /* ------------------------------------------------------------ Manager */
@@ -141,6 +163,7 @@ public class ValidationService {
         }
         demande.setStatut(StatutDemande.APPROUVEE);
         demande.setDateDecision(LocalDateTime.now());
+        apresDecision(demande, true, null);
         return versDecision(demande);
     }
 
@@ -150,6 +173,7 @@ public class ValidationService {
         demande.setStatut(StatutDemande.REFUSEE);
         demande.setDateDecision(LocalDateTime.now());
         demande.setCommentaireDecision(motif.trim());
+        apresDecision(demande, false, motif.trim());
         return versDecision(demande);
     }
 
@@ -175,5 +199,64 @@ public class ValidationService {
 
     private static DecisionDto versDecision(Demande d) {
         return new DecisionDto(d.getId(), d.getReference(), d.getStatut().name(), d.getDateDecision());
+    }
+
+    /* ------------------------------------------------------------ Mail et journal (M1) */
+
+    /** Après la décision : mail à l'employé et trace dans le journal (envoyés une fois la base à jour). */
+    private void apresDecision(Demande demande, boolean approuvee, String motif) {
+        String emailEmploye = demande.getEmploye().getEmail();
+        String description = libelle(demande.getType()) + " du " + DATE.format(demande.getDateDebut())
+                + " au " + DATE.format(demande.getDateFin())
+                + (demande.getDuree() != null
+                        ? " (" + demande.getDuree().stripTrailingZeros().toPlainString() + " jour(s))"
+                        : "");
+        String auteur = auteurConnecte();
+        Long idDemande = demande.getId();
+        TypeAction action = approuvee ? TypeAction.APPROBATION : TypeAction.REFUS;
+        String detail = (approuvee ? "EN_ATTENTE -> APPROUVEE : " : "EN_ATTENTE -> REFUSEE : ") + description
+                + (motif != null && !motif.isBlank() ? " | motif : " + motif : "");
+
+        executerApresCommit(() -> {
+            notifications.decisionPrise(emailEmploye, approuvee, description, motif);
+            journal.tracer(auteur, action, emailEmploye, idDemande, detail);
+        });
+    }
+
+    /** Un mail ou une trace qui échoue ne doit jamais annuler ni faire échouer la décision. */
+    private static void executerApresCommit(Runnable action) {
+        Runnable sure = () -> {
+            try {
+                action.run();
+            } catch (RuntimeException e) {
+                LOG.error("Mail ou journal en échec après la décision : {}", e.getMessage());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    sure.run();
+                }
+            });
+        } else {
+            sure.run();
+        }
+    }
+
+    private static String auteurConnecte() {
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        return a != null ? a.getName() : null;
+    }
+
+    private static String libelle(TypeAbsence type) {
+        return switch (type) {
+            case CONGE_PAYE -> "Congé payé";
+            case CONGE_SANS_SOLDE -> "Congé sans solde";
+            case MALADIE -> "Maladie";
+            case CONGE_NAISSANCE -> "Congé de naissance";
+            case CONGE_DECES -> "Congé de décès";
+            default -> type.name();
+        };
     }
 }

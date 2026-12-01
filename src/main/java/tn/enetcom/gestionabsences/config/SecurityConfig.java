@@ -43,6 +43,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/optimisation/**", "/api/validations/**").hasRole("MANAGER")
                 .requestMatchers("/api/statistiques/**").hasAnyRole("MANAGER", "RH")
 
+                // Approuver ou refuser une demande (chemin du binôme B) : managers et RH seulement.
+                .requestMatchers(HttpMethod.PUT, "/api/demandes/*/approuver", "/api/demandes/*/refuser")
+                    .hasAnyRole("MANAGER", "RH")
+
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login.html")
