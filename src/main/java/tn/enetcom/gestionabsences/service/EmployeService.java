@@ -9,6 +9,7 @@ import tn.enetcom.gestionabsences.dto.EmployeDto;
 import tn.enetcom.gestionabsences.dto.EmployeRequest;
 import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.Equipe;
+import tn.enetcom.gestionabsences.entity.enums.RoleEmploye;
 import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.service.exception.RegleMetierException;
 import tn.enetcom.gestionabsences.service.exception.RessourceIntrouvableException;
@@ -74,6 +75,7 @@ public class EmployeService {
         employe.setDateEmbauche(req.dateEmbauche());
         employe.setSoldeConge(req.soldeConge());
         employe.setActif(estActif(req));
+        employe.setRole(req.role() == null ? RoleEmploye.EMPLOYE : req.role());
         employe.setEquipe(equipe);
     }
 
@@ -116,6 +118,7 @@ public class EmployeService {
         Equipe equipe = e.getEquipe();
         return new EmployeDto(e.getId(), e.getMatricule(), e.getNom(), e.getPrenom(), e.getEmail(),
                 e.getDateEmbauche(), e.getAnciennete(), e.getSoldeConge(), Boolean.TRUE.equals(e.getActif()),
+                (e.getRole() == null ? RoleEmploye.EMPLOYE : e.getRole()).name(),
                 equipe.getId(), equipe.getNom());
     }
 }

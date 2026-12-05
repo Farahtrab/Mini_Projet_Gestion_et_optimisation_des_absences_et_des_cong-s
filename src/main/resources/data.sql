@@ -22,15 +22,15 @@ WHERE @init_equipes;
 -- Sonia (12j, 3 ans) ; Paul (5j, 1 an) ; Omar (RH)
 SET @init_employes = (SELECT COUNT(*) = 0 FROM employe);
 
-INSERT INTO employe (id, matricule, nom, prenom, email, date_embauche, solde_conge, actif, equipe_id)
-SELECT v.id, v.matricule, v.nom, v.prenom, v.email, v.date_embauche, v.solde_conge, TRUE, v.equipe_id
+INSERT INTO employe (id, matricule, nom, prenom, email, date_embauche, solde_conge, actif, role, equipe_id)
+SELECT v.id, v.matricule, v.nom, v.prenom, v.email, v.date_embauche, v.solde_conge, TRUE, v.role, v.equipe_id
 FROM (
-          SELECT 1 AS id, 'EMP-001' AS matricule, 'Ben Salem' AS nom, 'Nadia' AS prenom, 'nadia.manager@entreprise.tn' AS email, DATE '2019-01-15' AS date_embauche, 18.00 AS solde_conge, 1 AS equipe_id
-    UNION ALL SELECT 2, 'EMP-002', 'Martin',   'Léa',   'lea.martin@entreprise.tn',     DATE '2025-01-15', 10.00, 1
-    UNION ALL SELECT 3, 'EMP-003', 'Trabelsi', 'Karim', 'karim.trabelsi@entreprise.tn', DATE '2021-01-15', 20.00, 1
-    UNION ALL SELECT 4, 'EMP-004', 'Dridi',    'Sonia', 'sonia.dridi@entreprise.tn',    DATE '2024-01-15', 12.00, 1
-    UNION ALL SELECT 5, 'EMP-005', 'Dubois',   'Paul',  'paul.dubois@entreprise.tn',    DATE '2026-01-15',  5.00, 1
-    UNION ALL SELECT 6, 'EMP-006', 'Gharbi',   'Omar',  'omar.rh@entreprise.tn',        DATE '2022-01-15', 25.00, 2
+          SELECT 1 AS id, 'EMP-001' AS matricule, 'Ben Salem' AS nom, 'Nadia' AS prenom, 'nadia.manager@entreprise.tn' AS email, DATE '2019-01-15' AS date_embauche, 18.00 AS solde_conge, 'MANAGER' AS role, 1 AS equipe_id
+    UNION ALL SELECT 2, 'EMP-002', 'Martin',   'Léa',   'lea.martin@entreprise.tn',     DATE '2025-01-15', 10.00, 'EMPLOYE', 1
+    UNION ALL SELECT 3, 'EMP-003', 'Trabelsi', 'Karim', 'karim.trabelsi@entreprise.tn', DATE '2021-01-15', 20.00, 'EMPLOYE', 1
+    UNION ALL SELECT 4, 'EMP-004', 'Dridi',    'Sonia', 'sonia.dridi@entreprise.tn',    DATE '2024-01-15', 12.00, 'EMPLOYE', 1
+    UNION ALL SELECT 5, 'EMP-005', 'Dubois',   'Paul',  'paul.dubois@entreprise.tn',    DATE '2026-01-15',  5.00, 'EMPLOYE', 1
+    UNION ALL SELECT 6, 'EMP-006', 'Gharbi',   'Omar',  'omar.rh@entreprise.tn',        DATE '2022-01-15', 25.00, 'RH', 2
 ) AS v
 WHERE @init_employes;
 

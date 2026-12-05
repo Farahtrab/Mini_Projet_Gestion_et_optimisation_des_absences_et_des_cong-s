@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.Period;
 
 import jakarta.persistence.*;
+import tn.enetcom.gestionabsences.entity.enums.RoleEmploye;
 
 /** Employé. Colonnes alignées sur le schéma commun du binôme B (table employe). */
 @Entity
@@ -37,6 +38,11 @@ public class Employe {
     @Column(nullable = false)
     private Boolean actif = true;
 
+    /** Rôle dans l'équipe : employé, manager (valide les demandes de son équipe) ou RH (même champ que le binôme B). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", length = 20)
+    private RoleEmploye role = RoleEmploye.EMPLOYE;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "equipe_id", nullable = false)
     private Equipe equipe;
@@ -66,6 +72,12 @@ public class Employe {
 
     public Boolean getActif() { return actif; }
     public void setActif(Boolean actif) { this.actif = actif; }
+
+    public RoleEmploye getRole() { return role; }
+    public void setRole(RoleEmploye role) { this.role = role; }
+
+    public boolean isManager() { return RoleEmploye.MANAGER.equals(role); }
+    public boolean isRh() { return RoleEmploye.RH.equals(role); }
 
     public Equipe getEquipe() { return equipe; }
     public void setEquipe(Equipe equipe) { this.equipe = equipe; }

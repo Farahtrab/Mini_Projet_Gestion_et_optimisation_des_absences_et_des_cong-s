@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import jakarta.validation.constraints.DecimalMin;
+import tn.enetcom.gestionabsences.entity.enums.RoleEmploye;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -42,6 +43,8 @@ public record EmployeRequest(
 
         /** Optionnel : actif par défaut. */
         Boolean actif,
+        /** Optionnel : EMPLOYE par défaut (MANAGER ou RH sinon). */
+        RoleEmploye role,
 
         @NotNull(message = "L'équipe est obligatoire.")
         Long equipeId) {

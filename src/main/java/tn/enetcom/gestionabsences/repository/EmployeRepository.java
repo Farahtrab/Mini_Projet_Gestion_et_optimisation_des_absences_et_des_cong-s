@@ -18,4 +18,10 @@ public interface EmployeRepository extends JpaRepository<Employe, Long> {
     Optional<Employe> findByMatriculeIgnoreCase(String matricule);
 
     long countByEquipeId(Long equipeId);
+
+    /** Employés d'une équipe (utilisé par le binôme B pour l'effectif minimal). */
+    List<Employe> findByEquipeId(Long equipeId);
+
+    /** Nombre d'employés actifs d'une équipe (utilisé par le binôme B, RG-09). */
+    long countByEquipeIdAndActifTrue(Long equipeId);
 }
