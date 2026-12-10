@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,12 +30,15 @@ import tn.enetcom.gestionabsences.dto.ValidationPlanResponseDto;
 import tn.enetcom.gestionabsences.entity.Demande;
 import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.Equipe;
+import tn.enetcom.gestionabsences.entity.JournalAction;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
 import tn.enetcom.gestionabsences.repository.DemandeRepository;
 import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.repository.EquipeRepository;
 import tn.enetcom.gestionabsences.repository.JourFerieRepository;
+import tn.enetcom.gestionabsences.repository.JournalActionRepository;
+import tn.enetcom.gestionabsences.service.notification.EmailNotificationService;
 
 @ExtendWith(MockitoExtension.class)
 class OptimisationPlanServiceTest {
@@ -49,6 +55,12 @@ class OptimisationPlanServiceTest {
     @Mock
     private JourFerieRepository jourFerieRepository;
 
+    @Mock
+    private JournalActionRepository journalActionRepository;
+
+    @Mock
+    private EmailNotificationService emailNotificationService;
+
     private OptimisationPlanService planService;
 
     @BeforeEach
@@ -59,7 +71,9 @@ class OptimisationPlanServiceTest {
                 equipeRepository,
                 employeRepository,
                 jourFerieRepository,
-                optimisationService
+                optimisationService,
+                journalActionRepository,
+                emailNotificationService
         );
     }
 
@@ -168,5 +182,46 @@ class OptimisationPlanServiceTest {
         // Paul refusé
         assertEquals(StatutDemande.REFUSEE, paul.getStatut());
         verify(demandeRepository).save(paul);
+    }
+
+    @Test
+    void validerPlan_enregistreJournalEtNotifieParEmail() {
+        Demande sonia = creerDemande(104L, 4L, "Sonia", "Dridi", 3, LocalDateTime.of(2027, 7, 1, 12, 0));
+        Demande paul = creerDemande(101L, 5L, "Paul", "Dubois", 1, LocalDateTime.of(2027, 7, 1, 9, 0));
+
+        when(demandeRepository.findById(104L)).thenReturn(Optional.of(sonia));
+        when(demandeRepository.findById(101L)).thenReturn(Optional.of(paul));
+
+        planService.validerPlan(new ValidationPlanRequestDto(List.of(104L), List.of(101L), "OK Sprint 5"));
+
+        verify(journalActionRepository, times(2)).save(any(JournalAction.class));
+        verify(emailNotificationService).notifierDecision(sonia, StatutDemande.APPROUVEE, "OK Sprint 5");
+        verify(emailNotificationService).notifierDecision(eq(paul), eq(StatutDemande.REFUSEE), anyString());
+    }
+
+    @Test
+    void reoptimiserApresAnnulation_retablitSoldeEtReplanifie() {
+        Demande sonia = creerDemande(104L, 4L, "Sonia", "Dridi", 3, LocalDateTime.of(2027, 7, 1, 12, 0));
+        sonia.setStatut(StatutDemande.APPROUVEE);
+        sonia.getEmploye().setSoldeConge(new BigDecimal("15.00"));
+
+        Demande lea = creerDemande(103L, 2L, "Léa", "Martin", 2, LocalDateTime.of(2027, 7, 1, 11, 0));
+
+        when(demandeRepository.findById(104L)).thenReturn(Optional.of(sonia));
+        when(equipeRepository.findById(1L)).thenReturn(Optional.of(sonia.getEmploye().getEquipe()));
+        when(employeRepository.countByEquipeIdAndActifTrue(1L)).thenReturn(5L);
+        when(demandeRepository.findByEquipeIdAndStatutAndTypeAndPeriode(any(), any(), any(), any(), any()))
+                .thenReturn(List.of(lea));
+
+        PlanOptimisationResponseDto plan = planService.reoptimiserApresAnnulation(104L);
+
+        assertEquals(StatutDemande.ANNULEE, sonia.getStatut());
+        assertEquals(new BigDecimal("20.00"), sonia.getEmploye().getSoldeConge());
+        verify(employeRepository).save(sonia.getEmploye());
+        verify(journalActionRepository).save(any(JournalAction.class));
+        assertNotNull(plan);
+        assertEquals(1, plan.items().size());
+        assertTrue(plan.items().get(0).granted());
+        assertEquals(2L, plan.items().get(0).employeId());
     }
 }

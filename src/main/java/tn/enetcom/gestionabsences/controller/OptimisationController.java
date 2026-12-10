@@ -6,6 +6,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -66,5 +67,16 @@ public class OptimisationController {
             @RequestBody ValidationPlanRequestDto request) {
         ValidationPlanResponseDto resultat = optimisationPlanService.validerPlan(request);
         return ResponseEntity.ok(resultat);
+    }
+
+    /**
+     * Scénario 7 (RG-06) : annule une demande approuvée et ré-optimise la période libérée.
+     * Accessible via POST /api/optimisation/reoptimiser/{demandeId}
+     */
+    @PostMapping("/reoptimiser/{demandeId}")
+    public ResponseEntity<PlanOptimisationResponseDto> reoptimiserApresAnnulation(
+            @PathVariable("demandeId") Long demandeId) {
+        PlanOptimisationResponseDto plan = optimisationPlanService.reoptimiserApresAnnulation(demandeId);
+        return ResponseEntity.ok(plan);
     }
 }

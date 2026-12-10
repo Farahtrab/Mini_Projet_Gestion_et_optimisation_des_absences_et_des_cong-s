@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,12 +21,15 @@ import tn.enetcom.gestionabsences.entity.Demande;
 import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.Equipe;
 import tn.enetcom.gestionabsences.entity.JourFerie;
+import tn.enetcom.gestionabsences.entity.JournalAction;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
 import tn.enetcom.gestionabsences.repository.DemandeRepository;
 import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.repository.EquipeRepository;
 import tn.enetcom.gestionabsences.repository.JourFerieRepository;
+import tn.enetcom.gestionabsences.repository.JournalActionRepository;
+import tn.enetcom.gestionabsences.service.notification.EmailNotificationService;
 
 @Service
 @Transactional
@@ -36,6 +40,8 @@ public class OptimisationPlanService {
     private final EmployeRepository employeRepository;
     private final JourFerieRepository jourFerieRepository;
     private final OptimisationService optimisationService;
+    private final JournalActionRepository journalActionRepository;
+    private final EmailNotificationService emailNotificationService;
 
     public OptimisationPlanService(
             DemandeRepository demandeRepository,
@@ -43,11 +49,26 @@ public class OptimisationPlanService {
             EmployeRepository employeRepository,
             JourFerieRepository jourFerieRepository,
             OptimisationService optimisationService) {
+        this(demandeRepository, equipeRepository, employeRepository, jourFerieRepository,
+                optimisationService, null, null);
+    }
+
+    @Autowired
+    public OptimisationPlanService(
+            DemandeRepository demandeRepository,
+            EquipeRepository equipeRepository,
+            EmployeRepository employeRepository,
+            JourFerieRepository jourFerieRepository,
+            OptimisationService optimisationService,
+            JournalActionRepository journalActionRepository,
+            EmailNotificationService emailNotificationService) {
         this.demandeRepository = demandeRepository;
         this.equipeRepository = equipeRepository;
         this.employeRepository = employeRepository;
         this.jourFerieRepository = jourFerieRepository;
         this.optimisationService = optimisationService;
+        this.journalActionRepository = journalActionRepository;
+        this.emailNotificationService = emailNotificationService;
     }
 
     @Transactional(readOnly = true)
@@ -129,6 +150,8 @@ public class OptimisationPlanService {
                         }
                     }
                     demandeRepository.save(d);
+                    enregistrerJournal("PLAN_APPROUVE", d, request.commentaire());
+                    notifierDecision(d, StatutDemande.APPROUVEE, request.commentaire());
                     nbApprouvees++;
                 }
             }
@@ -142,6 +165,8 @@ public class OptimisationPlanService {
                     d.setDateDecision(LocalDateTime.now());
                     d.setMotif("Refusée : respect de l'effectif minimal lors de l'optimisation");
                     demandeRepository.save(d);
+                    enregistrerJournal("PLAN_REFUSE", d, d.getMotif());
+                    notifierDecision(d, StatutDemande.REFUSEE, d.getMotif());
                     nbRefusees++;
                 }
             }
@@ -152,6 +177,54 @@ public class OptimisationPlanService {
                 nbRefusees,
                 "Planification validée : " + nbApprouvees + " accordée(s), " + nbRefusees + " refusée(s)."
         );
+    }
+
+    /**
+     * Scénario 7 (RG-06) : annule une demande approuvée, rétablit le solde de congés payés
+     * et relance l'optimisation sur l'équipe et la période libérée.
+     */
+    public PlanOptimisationResponseDto reoptimiserApresAnnulation(Long demandeAnnuleeId) {
+        Demande d = demandeRepository.findById(demandeAnnuleeId)
+                .orElseThrow(() -> new IllegalArgumentException("Demande introuvable avec l'ID : " + demandeAnnuleeId));
+
+        if (d.getStatut() == StatutDemande.APPROUVEE) {
+            d.setStatut(StatutDemande.ANNULEE);
+            d.setDateDecision(LocalDateTime.now());
+
+            if (d.getType() == TypeAbsence.CONGE_PAYE && d.getEmploye() != null) {
+                Employe emp = d.getEmploye();
+                if (emp.getSoldeConge() != null && d.getDuree() != null) {
+                    emp.setSoldeConge(emp.getSoldeConge().add(d.getDuree()));
+                    employeRepository.save(emp);
+                }
+            }
+            demandeRepository.save(d);
+            enregistrerJournal("ANNULATION_CONGE", d, "Annulation et ré-optimisation ciblée (RG-06)");
+        }
+
+        if (d.getEmploye() == null || d.getEmploye().getEquipe() == null) {
+            throw new IllegalStateException("Impossible de ré-optimiser : équipe introuvable pour la demande " + demandeAnnuleeId);
+        }
+        return planifier(d.getEmploye().getEquipe().getId(), d.getDateDebut(), d.getDateFin());
+    }
+
+    private void enregistrerJournal(String action, Demande d, String details) {
+        if (journalActionRepository == null || d == null) {
+            return;
+        }
+        journalActionRepository.save(new JournalAction(
+                LocalDateTime.now(),
+                "MANAGER",
+                action,
+                d.getReference(),
+                details
+        ));
+    }
+
+    private void notifierDecision(Demande d, StatutDemande statut, String commentaire) {
+        if (emailNotificationService != null) {
+            emailNotificationService.notifierDecision(d, statut, commentaire);
+        }
     }
 
     private List<DemandeOptimiseeItemDto> convertirItems(
