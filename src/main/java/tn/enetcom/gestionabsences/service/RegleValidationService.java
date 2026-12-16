@@ -16,13 +16,13 @@ import tn.enetcom.gestionabsences.repository.EmployeRepository;
 
 @Service
 @Transactional(readOnly = true)
-public class ValidationService {
+public class RegleValidationService {
 
     private final DemandeRepository demandeRepository;
     private final EmployeRepository employeRepository;
     private final JourOuvreService jourOuvreService;
 
-    public ValidationService(DemandeRepository demandeRepository,
+    public RegleValidationService(DemandeRepository demandeRepository,
             EmployeRepository employeRepository,
             JourOuvreService jourOuvreService) {
         this.demandeRepository = demandeRepository;

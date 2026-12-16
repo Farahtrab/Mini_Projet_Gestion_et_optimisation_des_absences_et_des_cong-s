@@ -45,7 +45,7 @@ class DemandeControllerTest {
         private JourOuvreService jourOuvreService;
 
         @Mock
-        private tn.enetcom.gestionabsences.service.ValidationService validationService;
+        private tn.enetcom.gestionabsences.service.RegleValidationService validationService;
 
         @InjectMocks
         private DemandeController demandeController;

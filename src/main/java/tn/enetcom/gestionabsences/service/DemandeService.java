@@ -21,7 +21,7 @@ public class DemandeService {
 
     private final DemandeRepository demandeRepository;
     private final EmployeRepository employeRepository;
-    private final ValidationService validationService;
+    private final RegleValidationService validationService;
 
     public DemandeService(DemandeRepository demandeRepository, EmployeRepository employeRepository) {
         this(demandeRepository, employeRepository, null);
@@ -29,7 +29,7 @@ public class DemandeService {
 
     @org.springframework.beans.factory.annotation.Autowired
     public DemandeService(DemandeRepository demandeRepository, EmployeRepository employeRepository,
-            ValidationService validationService) {
+            RegleValidationService validationService) {
         this.demandeRepository = demandeRepository;
         this.employeRepository = employeRepository;
         this.validationService = validationService;
@@ -258,7 +258,7 @@ public class DemandeService {
             }
             // Vérifier si les deux périodes se croisent: pas de chevauchementen 2 cas
             // seulement :
-            // Si La nouvelle se termine avant que l'ancienne ne c
+            // Si La nouvelle se termine avant que l'ancienne ne commence 
             // Si La nouvelle commence après que l'ancienne se termine
             boolean chevauchement = !demande.getDateFin().isBefore(existante.getDateDebut())
                     && !demande.getDateDebut().isAfter(existante.getDateFin());

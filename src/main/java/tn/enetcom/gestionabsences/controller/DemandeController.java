@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tn.enetcom.gestionabsences.entity.Demande;
 import tn.enetcom.gestionabsences.service.DemandeService;
 import tn.enetcom.gestionabsences.service.JourOuvreService;
-import tn.enetcom.gestionabsences.service.ValidationService;
+import tn.enetcom.gestionabsences.service.RegleValidationService;
 
 @RestController
 @RequestMapping("/api/demandes")
@@ -32,7 +32,7 @@ public class DemandeController {
 
     private final DemandeService demandeService;
     private final JourOuvreService jourOuvreService;
-    private final ValidationService validationService;
+    private final RegleValidationService validationService;
 
     public DemandeController(DemandeService demandeService, JourOuvreService jourOuvreService) {
         this(demandeService, jourOuvreService, null);
@@ -40,7 +40,7 @@ public class DemandeController {
 
     @org.springframework.beans.factory.annotation.Autowired
     public DemandeController(DemandeService demandeService, JourOuvreService jourOuvreService,
-            ValidationService validationService) {
+            RegleValidationService validationService) {
         this.demandeService = demandeService;
         this.jourOuvreService = jourOuvreService;
         this.validationService = validationService;

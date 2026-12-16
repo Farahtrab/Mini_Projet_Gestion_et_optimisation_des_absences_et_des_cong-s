@@ -27,7 +27,7 @@ import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.repository.DemandeRepository;
 import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.service.JourOuvreService;
-import tn.enetcom.gestionabsences.service.ValidationService;
+import tn.enetcom.gestionabsences.service.RegleValidationService;
 
 @ExtendWith(MockitoExtension.class)
 class ValidationServiceTest {
@@ -42,7 +42,7 @@ class ValidationServiceTest {
     private JourOuvreService jourOuvreService;
 
     @InjectMocks
-    private ValidationService validationService;
+    private RegleValidationService validationService;
 
     private Equipe equipeSupport;
     private Employe sonia;
