@@ -184,11 +184,26 @@ function approveRequest(id) {
   showModal({
     title: 'Alerte Quorum : Effectif minimal non respecté (RG-09)',
     wide: true,
-    body: `${alertBox(`Cette approbation fait passer l'équipe sous son effectif minimal (${issues.length} jour(s) critique(s)). Confirmer l'approbation ?`, 'amber', `Attention : Risque de sous-effectif pour ${userOf(store.db, request.userId)?.name}`)}<div class="mt-4"><p class="text-xs font-semibold uppercase tracking-wider text-muted mb-2">Jours critiques identifiés</p><ul class="divide-y divide-line rounded-lg border border-line text-sm bg-amber-50/30">${issues.map((day) => `<li class="flex items-center justify-between px-4 py-2.5"><span class="font-medium capitalize text-slate-800">${esc(fmtLong(day.date))}</span>${badge(`${day.present} présent(s) sur ${day.min} requis`, 'red')}</li>`).join('')}</ul></div><div class="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4"><p class="font-semibold text-brand-800 flex items-center gap-1.5">${icon('wand', 16)} Dates alternatives suggérées (RG-10)</p><p class="text-xs text-brand-700 mb-2">Même durée en jours ouvrés garantissant l'effectif minimal :</p>${alternatives.length ? `<ul class="space-y-1 text-sm">${alternatives.map((item) => `<li class="font-medium text-brand-900">• ${esc(fmtRange(item.start, item.end))} <span class="text-xs text-muted">(${item.shift > 0 ? '+' : ''}${item.shift} j)</span></li>`).join('')}</ul>` : '<p class="text-sm text-muted">Aucune période alternative trouvée.</p>'}</div>`,
+    body: `${alertBox(`Cette approbation fait passer l'équipe sous son effectif minimal (${issues.length} jour(s) critique(s)). Confirmer l'approbation ?`, 'amber', `Attention : Risque de sous-effectif pour ${userOf(store.db, request.userId)?.name}`)}<div class="mt-4"><p class="text-xs font-semibold uppercase tracking-wider text-muted mb-2">Jours critiques identifiés</p><ul class="divide-y divide-line rounded-lg border border-line text-sm bg-amber-50/30">${issues.map((day) => `<li class="flex items-center justify-between px-4 py-2.5"><span class="font-medium capitalize text-slate-800">${esc(fmtLong(day.date))}</span>${badge(`${day.present} présent(s) sur ${day.min} requis`, 'red')}</li>`).join('')}</ul></div><div class="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4"><p class="font-semibold text-brand-800 flex items-center gap-1.5">${icon('wand', 16)} Dates alternatives suggérées (RG-10)</p><p class="text-xs text-brand-700 mb-2">Même durée en jours ouvrés garantissant l'effectif minimal :</p><div id="zone-dates-alternatives"><p class="text-sm text-muted">Recherche en cours...</p></div></div>`,
     footer: `${button('Revenir', { variant: 'secondary', attrs: 'data-modal-cancel' })}${button("Confirmer l'approbation malgré le sous-effectif", { attrs: 'data-confirm-approve' })}`,
     onOpen(root, close) {
       root.querySelector('[data-modal-cancel]').addEventListener('click', close)
       root.querySelector('[data-confirm-approve]').addEventListener('click', () => { store.approve(id); toast({ tone: 'ok', title: 'Demande approuvée après confirmation', text: "L'approbation avec dérogation d'effectif a été enregistrée." }); close() })
+      chargerDatesAlternatives(id, request).then(() => {
+        const btn = root.querySelector('[data-choisir-alternative]')
+        if (btn) {
+          btn.addEventListener('click', () => {
+            const newStart = btn.dataset.debut
+            const newEnd = btn.dataset.fin
+            store.commit((db) => ({
+              ...db,
+              reqs: db.reqs.map((r) => (r.id === id ? { ...r, start: newStart, end: newEnd } : r)),
+            }))
+            toast({ tone: 'ok', title: 'Période alternative choisie', text: `Nouvelle période appliquée : du ${newStart} au ${newEnd}` })
+            close()
+          })
+        }
+      })
     },
   })
 }
@@ -221,7 +236,45 @@ function rejectRequest(id) {
     },
   })
 }
+async function chargerDatesAlternatives(demandeId, request) {
+  const zone = document.getElementById('zone-dates-alternatives')
+  if (!zone) return
 
+  try {
+    const res = await fetch(`/api/demandes/${demandeId}/dates-alternatives`)
+    if (res.ok) {
+      const data = await res.json()
+      if (data.disponible) {
+        zone.innerHTML = `
+          <p class="font-medium text-brand-900">• Du ${esc(data.dateDebut)} au ${esc(data.dateFin)}</p>
+          <button type="button" class="mt-2 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
+                  data-choisir-alternative data-debut="${esc(data.dateDebut)}" data-fin="${esc(data.dateFin)}">
+            Choisir cette période
+          </button>`
+        return
+      }
+      if (data.message) {
+        zone.innerHTML = `<p class="text-sm text-muted">${esc(data.message)}</p>`
+        return
+      }
+    }
+  } catch (e) {
+    // Fallback local si l'API n'est pas joignable ou ID local
+  }
+
+  const alts = request ? suggestAlternatives(store.db, request) : []
+  if (alts.length) {
+    const first = alts[0]
+    zone.innerHTML = `
+      <p class="font-medium text-brand-900">• ${esc(fmtRange(first.start, first.end))} <span class="text-xs text-muted">(${first.shift > 0 ? '+' : ''}${first.shift} j)</span></p>
+      <button type="button" class="mt-2 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
+              data-choisir-alternative data-debut="${esc(first.start)}" data-fin="${esc(first.end)}">
+        Choisir cette période
+      </button>`
+  } else {
+    zone.innerHTML = `<p class="text-sm text-muted">Aucune période alternative disponible.</p>`
+  }
+}
 function editRequest(id) {
   const request = store.db.reqs.find((item) => item.id === id)
   showModal({
