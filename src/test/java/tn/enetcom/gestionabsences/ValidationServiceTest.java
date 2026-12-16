@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -240,7 +242,8 @@ class ValidationServiceTest {
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> validationService.verifierDroitValidation(autreManager, demandeNadia));
-        assertEquals("La demande d'un manager doit obligatoirement être validée par les Ressources Humaines.", ex.getMessage());
+        assertEquals("La demande d'un manager doit obligatoirement être validée par les Ressources Humaines.",
+                ex.getMessage());
         assertFalse(validationService.peutValider(autreManager, demandeNadia));
     }
 
@@ -288,5 +291,80 @@ class ValidationServiceTest {
         assertThrows(IllegalArgumentException.class, () -> validationService.verifierDroitValidation(null, demande));
         assertThrows(IllegalArgumentException.class, () -> validationService.verifierDroitValidation(sonia, null));
         assertThrows(IllegalArgumentException.class, () -> validationService.verifierDroitValidation(sonia, new Demande()));
+
+    }
+
+    @Test
+    @DisplayName("RG-09 - Dates alternatives : trouve la période la plus proche après le retour du collègue")
+    void testTrouverDatesAlternatives_PeriodeTrouvee() {
+        Demande congeKarim = new Demande();
+        congeKarim.setEmploye(karim);
+        congeKarim.setStatut(StatutDemande.APPROUVEE);
+        congeKarim.setDateDebut(LocalDate.of(2027, 7, 26));
+        congeKarim.setDateFin(LocalDate.of(2027, 7, 30));
+
+        Demande demandeSonia = new Demande();
+        demandeSonia.setEmploye(sonia);
+        demandeSonia.setDateDebut(LocalDate.of(2027, 7, 28));
+        demandeSonia.setDateFin(LocalDate.of(2027, 7, 30));
+
+        when(jourOuvreService.getJoursOuvres(any(LocalDate.class), any(LocalDate.class)))
+                .thenAnswer(inv -> {
+                    LocalDate start = inv.getArgument(0);
+                    LocalDate end = inv.getArgument(1);
+                    List<LocalDate> days = new ArrayList<>();
+                    for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+                        if (d.getDayOfWeek().getValue() <= 5) {
+                            days.add(d);
+                        }
+                    }
+                    return days;
+                });
+
+        when(employeRepository.countByEquipeIdAndActifTrue(1L)).thenReturn(5L);
+        when(demandeRepository.findDemandesEquipeSurPeriode(eq(1L), eq(StatutDemande.APPROUVEE), any(), any()))
+                .thenReturn(List.of(congeKarim));
+
+        var result = validationService.trouverDatesAlternatives(demandeSonia);
+
+        assertTrue(result.isPresent());
+        assertEquals(LocalDate.of(2027, 8, 2), result.get().get("dateDebut"));
+        assertEquals(LocalDate.of(2027, 8, 4), result.get().get("dateFin"));
+    }
+
+    @Test
+    @DisplayName("RG-09 - Dates alternatives : retourne vide si aucune période ne respecte le quorum")
+    void testTrouverDatesAlternatives_AucunePeriodeDisponible() {
+        Demande longCongeKarim = new Demande();
+        longCongeKarim.setEmploye(karim);
+        longCongeKarim.setStatut(StatutDemande.APPROUVEE);
+        longCongeKarim.setDateDebut(LocalDate.of(2027, 7, 1));
+        longCongeKarim.setDateFin(LocalDate.of(2027, 12, 31));
+
+        Demande demandeSonia = new Demande();
+        demandeSonia.setEmploye(sonia);
+        demandeSonia.setDateDebut(LocalDate.of(2027, 7, 28));
+        demandeSonia.setDateFin(LocalDate.of(2027, 7, 30));
+
+        when(jourOuvreService.getJoursOuvres(any(LocalDate.class), any(LocalDate.class)))
+                .thenAnswer(inv -> {
+                    LocalDate start = inv.getArgument(0);
+                    LocalDate end = inv.getArgument(1);
+                    List<LocalDate> days = new ArrayList<>();
+                    for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+                        if (d.getDayOfWeek().getValue() <= 5) {
+                            days.add(d);
+                        }
+                    }
+                    return days;
+                });
+
+        when(employeRepository.countByEquipeIdAndActifTrue(1L)).thenReturn(5L);
+        when(demandeRepository.findDemandesEquipeSurPeriode(eq(1L), eq(StatutDemande.APPROUVEE), any(), any()))
+                .thenReturn(List.of(longCongeKarim));
+
+        var result = validationService.trouverDatesAlternatives(demandeSonia);
+
+        assertTrue(result.isEmpty());
     }
 }

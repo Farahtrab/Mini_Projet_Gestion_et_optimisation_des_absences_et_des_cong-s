@@ -3,6 +3,8 @@ package tn.enetcom.gestionabsences.service;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,9 +33,9 @@ public class RegleValidationService {
     }
 
     /*
-     * Règle RG-09 : Vérifier l'effectif minimal d'équipe (Quorum).
+     * Règle RG-09 : Vérifier l'effectif minimal d'équipe (Quorum)
      * Pour chaque jour ouvré de la demande, calcule si l'équipe conserve son
-     * effectif minimal.
+     * effectif minimal
      */
     public List<LocalDate> calculerJoursSousEffectif(Demande demande) {
         if (demande == null || demande.getDateDebut() == null || demande.getDateFin() == null) {
@@ -148,5 +150,44 @@ public class RegleValidationService {
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    /**
+     * Recherche la période alternative la plus proche de même durée en jours ouvrés
+     * respectant l'effectif minimal (RG-09) chaque jour.
+     * 
+     * @return Optional contenant {"dateDebut", "dateFin"} ou vide si aucune période
+     *         n'existe
+     */
+    public Optional<Map<String, LocalDate>> trouverDatesAlternatives(Demande demande) {
+        if (demande == null || demande.getDateDebut() == null || demande.getDateFin() == null
+                || demande.getEmploye() == null || demande.getEmploye().getEquipe() == null) {
+            return Optional.empty();
+        }
+
+        int dureeCible = jourOuvreService.getJoursOuvres(demande.getDateDebut(), demande.getDateFin()).size();
+        if (dureeCible <= 0) {
+            return Optional.empty();
+        }
+
+        LocalDate debutRecherche = demande.getDateDebut().plusDays(1);
+        LocalDate finRecherche = demande.getDateDebut().plusDays(60 + dureeCible * 2L);
+        List<LocalDate> joursDisponibles = jourOuvreService.getJoursOuvres(debutRecherche, finRecherche);
+
+        for (int i = 0; i <= joursDisponibles.size() - dureeCible; i++) {
+            LocalDate debutCandidat = joursDisponibles.get(i);
+            LocalDate finCandidat = joursDisponibles.get(i + dureeCible - 1);
+
+            Demande candidate = new Demande();
+            candidate.setEmploye(demande.getEmploye());
+            candidate.setDateDebut(debutCandidat);
+            candidate.setDateFin(finCandidat);
+
+            if (calculerJoursSousEffectif(candidate).isEmpty()) {
+                return Optional.of(Map.of("dateDebut", debutCandidat, "dateFin", finCandidat));
+            }
+        }
+
+        return Optional.empty();
     }
 }

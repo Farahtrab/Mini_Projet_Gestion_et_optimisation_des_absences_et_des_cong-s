@@ -166,4 +166,22 @@ public class DemandeController {
         }
         return ResponseEntity.ok(List.of());
     }
+
+    // Endpoint : Proposer la période alternative la plus proche respectant le
+    // quorum (RG-09)
+    @GetMapping("/{id}/dates-alternatives")
+    public ResponseEntity<Map<String, Object>> getDatesAlternatives(@PathVariable Long id) {
+        Demande demande = demandeService.getDemandeById(id);
+        if (demande == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (validationService == null) {
+            return ResponseEntity.ok(Map.of("disponible", false, "message", "Service de validation indisponible."));
+        }
+        return validationService.trouverDatesAlternatives(demande)
+                .<ResponseEntity<Map<String, Object>>>map(dates -> ResponseEntity.ok(Map.of("disponible", true,
+                        "dateDebut", dates.get("dateDebut"), "dateFin", dates.get("dateFin"))))
+                .orElseGet(() -> ResponseEntity
+                        .ok(Map.of("disponible", false, "message", "Aucune période alternative disponible.")));
+    }
 }
