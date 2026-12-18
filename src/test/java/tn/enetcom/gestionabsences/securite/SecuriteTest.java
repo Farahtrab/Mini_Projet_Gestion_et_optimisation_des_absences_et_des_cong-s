@@ -134,7 +134,7 @@ class SecuriteTest {
 
         @Test
         void chaqueRoleArriveSurSonEcran() throws Exception {
-            mvc.perform(formLogin("/login").user(RH).password("password")).andExpect(redirectedUrl("/rh.html"));
+            mvc.perform(formLogin("/login").user(RH).password("password")).andExpect(redirectedUrl("/pages/employes.html"));
             mvc.perform(formLogin("/login").user(MANAGER).password("password")).andExpect(redirectedUrl("/pages/validations.html"));
             mvc.perform(formLogin("/login").user(EMPLOYE).password("password")).andExpect(redirectedUrl("/index.html"));
         }

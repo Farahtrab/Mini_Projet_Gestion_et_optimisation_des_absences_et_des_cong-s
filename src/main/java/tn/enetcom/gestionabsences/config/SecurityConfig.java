@@ -26,7 +26,7 @@ public class SecurityConfig {
                 .requestMatchers("/login.html", "/acces-refuse.html",
                                  "/css/**", "/js/**", "/favicon.png").permitAll()
 
-                .requestMatchers("/rh.html", "/pages/employes.html", "/pages/equipes.html",
+                .requestMatchers("/pages/employes.html", "/pages/equipes.html",
                                  "/pages/jours-feries.html", "/pages/journal.html").hasRole("RH")
 
                 .requestMatchers("/pages/optimisation.html").hasRole("MANAGER")
@@ -56,7 +56,7 @@ public class SecurityConfig {
                     var roles = authentication.getAuthorities().stream()
                         .map(a -> a.getAuthority()).toList();
                     if (roles.contains("ROLE_RH")) {
-                        response.sendRedirect("/rh.html");
+                        response.sendRedirect("/pages/employes.html");
                     } else if (roles.contains("ROLE_MANAGER")) {
                         response.sendRedirect("/pages/validations.html");
                     } else {
