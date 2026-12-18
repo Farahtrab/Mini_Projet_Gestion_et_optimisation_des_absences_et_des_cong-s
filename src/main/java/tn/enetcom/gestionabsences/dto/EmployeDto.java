@@ -14,6 +14,7 @@ public record EmployeDto(
         Integer anciennete,
         BigDecimal soldeConge,
         boolean actif,
+        String role,
         Long equipeId,
         String equipeNom) {
 }

@@ -15,4 +15,7 @@ public interface JourFerieRepository extends JpaRepository<JourFerie, Long> {
     List<JourFerie> findByDateBetweenOrderByDateAsc(LocalDate debut, LocalDate fin);
 
     Optional<JourFerie> findByDate(LocalDate date);
+
+    /** Jours fériés d'une période (utilisé par le binôme B pour compter les jours ouvrés). */
+    List<JourFerie> findByDateBetween(LocalDate debut, LocalDate fin);
 }
