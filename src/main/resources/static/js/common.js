@@ -49,7 +49,8 @@ export function openRequestDetail(id) {
       root.querySelector('[data-cancel-request]')?.addEventListener('click', () => {
         const refund = request.type === 'paid' && request.status === 'approved'
         store.cancel(request.id)
-        toast({ tone: 'ok', title: 'Demande annulée', text: refund ? 'Le solde a été recrédité.' : '' })
+        fetch(`/api/demandes/${request.id}/annuler`, { method: 'PATCH' }).catch(() => { })
+        toast({ tone: 'ok', title: 'Demande annulée', text: refund ? 'Le solde a été recrédité.' : 'Aucun impact sur votre solde.' })
         close()
       })
     },
