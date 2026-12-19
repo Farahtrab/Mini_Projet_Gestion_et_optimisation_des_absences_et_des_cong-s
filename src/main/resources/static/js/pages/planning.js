@@ -1,10 +1,10 @@
-import { TYPE_LABEL, addDays, dow, fmtRange, fmtTime, members, monthLabel, optimize, stats, teamOf, userOf } from '../core.js'
+import { TYPE_LABEL, addDays, dow, fmtRange, fmtTime, members, monthLabel, optimize, teamOf, userOf } from '../core.js'
 import { store } from '../store.js'
 import { alertBox, avatar, badge, balanceGauge, button, card, esc, field, input, option, pageHeader, select, stat, table, td, toast } from '../ui.js'
 import { barChart, compareChart, donutChart, lineChart } from '../charts.js'
 
 const optimizationState = { from: '2027-08-16', to: '2027-08-20', plan: null, emptyMsg: '', running: false, applying: false, done: false }
-const statsState = { ym: '2027-07', teamId: '', type: 'all' }
+const statsState = { ym: '2027-07', teamId: '', type: 'all', key: '', data: null, error: '', equipes: [] }
 
 function resolveTeamId(team) {
   const numeric = Number(team?.id)
@@ -152,23 +152,55 @@ export function optimizationPage() {
   }
 }
 
+const API_TYPE = { paid: 'CONGE_PAYE', unpaid: 'CONGE_SANS_SOLDE', sick: 'MALADIE', birth: 'CONGE_NAISSANCE', death: 'CONGE_DECES' }
+
+async function loadStats(key, teamId, ym) {
+  statsState.key = key
+  statsState.data = null
+  statsState.error = ''
+  let data = null
+  let error = ''
+  try {
+    const response = await fetch(`/api/statistiques?mois=${encodeURIComponent(ym)}${teamId === 'all' ? '' : `&teamId=${teamId}`}`)
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    data = await response.json()
+  } catch (err) {
+    console.error('Statistics API error:', err)
+    error = 'Impossible de charger les statistiques depuis la base de données.'
+  }
+  if (statsState.key !== key) return // un autre filtre a été choisi entre-temps
+  statsState.data = data
+  statsState.error = error
+  if (data) statsState.equipes = data.equipes
+  window.dispatchEvent(new Event('app:render'))
+}
+
 export function statsPage() {
   const { db, me } = store
-  if (!statsState.teamId) statsState.teamId = me.role === 'hr' ? 'all' : me.teamId
-  const ids = statsState.teamId === 'all' ? db.teams.map((team) => team.id) : [statsState.teamId]
-  const data = stats(db, ids, statsState.ym)
-  const decided = db.reqs.filter((request) => userOf(db, request.userId)?.teamId && ids.includes(userOf(db, request.userId).teamId) && (statsState.type === 'all' || request.type === statsState.type))
+  const isHr = me.role === 'hr'
+  const teamId = isHr ? statsState.teamId || 'all' : String(resolveTeamId(teamOf(db, me.teamId)))
+  const key = `${teamId}|${statsState.ym}`
+  if (statsState.key !== key) loadStats(key, teamId, statsState.ym)
   const visibleTypes = Object.keys(TYPE_LABEL).filter((type) => statsState.type === 'all' || statsState.type === type)
   const colors = { paid: '#12806f', unpaid: '#64748b', sick: '#e11d48', birth: '#0ea5e9', death: '#f59e0b' }
-  const evolution = Array.from({ length: 6 }, (_, index) => { const [year, month] = statsState.ym.split('-').map(Number); const key = new Date(Date.UTC(year, month - 6 + index, 1)).toISOString().slice(0, 7); return { label: monthLabel(key).slice(0, 3), value: Number(stats(db, ids, key).rate.toFixed(1)) } })
-  const controls = `${me.role === 'hr' ? select(option('all', 'Toutes les équipes', statsState.teamId === 'all') + db.teams.map((team) => option(team.id, team.name, statsState.teamId === team.id)).join(''), 'name="statsTeam"') : ''}${select(option('all', 'Tous les types', statsState.type === 'all') + Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label, statsState.type === value)).join(''), 'name="statsType"')}${input(`name="statsMonth" type="month" value="${statsState.ym}" class="w-44"`)}`
-  const balanceRows = data.mem.map((user) => `<tr>${td(`<span class="flex items-center gap-2 font-medium">${avatar(user.name, 24)}${esc(user.name)}</span>`)}${td(esc(teamOf(db, user.teamId)?.name))}${td(`${user.seniority} an(s)`)}${td(balanceGauge(user.balance), 'min-w-40')}</tr>`).join('')
+  const controls = `${isHr ? select(option('all', 'Toutes les équipes', teamId === 'all') + statsState.equipes.map((team) => option(team.id, team.nom, teamId === String(team.id))).join(''), 'name="statsTeam"') : ''}${select(option('all', 'Tous les types', statsState.type === 'all') + Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label, statsState.type === value)).join(''), 'name="statsType"')}${input(`name="statsMonth" type="month" value="${statsState.ym}" class="w-44"`)}`
   return {
-    html: `${pageHeader('Statistiques', 'Absentéisme, acceptation des demandes, soldes et conflits.', controls)}<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">${stat("Jours d'absence", data.total, `${monthLabel(statsState.ym)} · ${data.wd} jours ouvrés`)}${stat("Taux d'absentéisme", `${data.rate.toFixed(data.rate % 1 ? 1 : 0)} %`, `${data.total} j sur ${data.mem.length} × ${data.wd} j`)}${stat("Taux d'acceptation", data.decided ? `${Math.round(data.acceptance)} %` : '—', `${data.decided} demande(s) décidée(s)`)}${stat('Conflits détectés', db.conflictCount, 'Cumul depuis le début', Boolean(db.conflictCount))}</div><div class="mt-6 grid gap-6 xl:grid-cols-3">${card(`<h2 class="mb-4 font-bold">Répartition par type</h2>${donutChart(visibleTypes.map((type) => ({ label: TYPE_LABEL[type], value: data.byType[type], color: colors[type] })))}`)}${card(`<h2 class="mb-4 font-bold">Jours par équipe</h2>${barChart(ids.map((id) => ({ label: teamOf(db, id)?.name || id, value: data.perTeam[id] || 0 })))}`)}${card(`<h2 class="mb-4 font-bold">Demandes acceptées / refusées</h2>${compareChart(decided.filter((item) => item.status === 'approved').length, decided.filter((item) => item.status === 'rejected').length)}`)}</div>${card(`<h2 class="mb-4 font-bold">Évolution du taux d'absentéisme</h2>${lineChart(evolution)}`, 'mt-6')}${card(`<h2 class="px-5 pt-5 font-bold">Soldes de congé payé restants</h2>${table(['Employé', 'Équipe', 'Ancienneté', 'Solde'], balanceRows)}`, 'mt-6', false)}`,
+    html: `${pageHeader('Statistiques', 'Absentéisme, acceptation des demandes et soldes, calculés depuis la base de données.', controls)}${statsState.error ? alertBox(esc(statsState.error)) : statsState.data ? statsBody(statsState.data, visibleTypes, colors) : card('<p class="text-sm text-muted">Chargement des statistiques…</p>')}`,
     mount(root) {
       root.querySelector('[name=statsTeam]')?.addEventListener('change', (event) => { statsState.teamId = event.target.value; window.dispatchEvent(new Event('app:render')) })
       root.querySelector('[name=statsType]').addEventListener('change', (event) => { statsState.type = event.target.value; window.dispatchEvent(new Event('app:render')) })
-      root.querySelector('[name=statsMonth]').addEventListener('change', (event) => { statsState.ym = event.target.value; window.dispatchEvent(new Event('app:render')) })
+      root.querySelector('[name=statsMonth]').addEventListener('change', (event) => { if (!event.target.value) return; statsState.ym = event.target.value; window.dispatchEvent(new Event('app:render')) })
     },
   }
+}
+
+function statsBody(data, visibleTypes, colors) {
+  const { totalJoursAbsence: total, joursOuvresDuMois: days, tauxAbsenteisme: rate, joursParType } = data.statistiques
+  const sum = (types, field) => types.reduce((acc, type) => acc + (data.decisionsParType[API_TYPE[type]]?.[field] || 0), 0)
+  const allTypes = Object.keys(TYPE_LABEL)
+  const approved = sum(allTypes, 'approuvees')
+  const decided = approved + sum(allTypes, 'refusees')
+  const evolution = data.evolution.map((point) => ({ label: monthLabel(point.mois).slice(0, 3), value: Number(point.taux.toFixed(1)) }))
+  const balanceRows = data.soldes.map((row) => `<tr>${td(`<span class="flex items-center gap-2 font-medium">${avatar(row.nom, 24)}${esc(row.nom)}</span>`)}${td(esc(row.equipe))}${td(`${row.anciennete} an(s)`)}${td(balanceGauge(row.solde), 'min-w-40')}</tr>`).join('')
+  return `<div class="grid gap-4 sm:grid-cols-3">${stat("Jours d'absence", total, `${monthLabel(data.mois)} · ${days} jours ouvrés`)}${stat("Taux d'absentéisme", `${rate.toFixed(rate % 1 ? 1 : 0)} %`, `${total} j sur ${data.effectif} × ${days} j`)}${stat("Taux d'acceptation", decided ? `${Math.round(approved / decided * 100)} %` : '—', `${decided} demande(s) décidée(s)`)}</div><div class="mt-6 grid gap-6 xl:grid-cols-3">${card(`<h2 class="mb-4 font-bold">Répartition par type</h2>${donutChart(visibleTypes.map((type) => ({ label: TYPE_LABEL[type], value: joursParType[API_TYPE[type]] || 0, color: colors[type] })))}`)}${card(`<h2 class="mb-4 font-bold">Jours par équipe</h2>${barChart(data.joursParEquipe.map((row) => ({ label: row.equipe, value: row.jours })))}`)}${card(`<h2 class="mb-4 font-bold">Demandes acceptées / refusées</h2>${compareChart(sum(visibleTypes, 'approuvees'), sum(visibleTypes, 'refusees'))}`)}</div>${card(`<h2 class="mb-4 font-bold">Évolution du taux d'absentéisme</h2>${lineChart(evolution)}`, 'mt-6')}${card(`<h2 class="px-5 pt-5 font-bold">Soldes de congé payé restants</h2>${table(['Employé', 'Équipe', 'Ancienneté', 'Solde'], balanceRows)}`, 'mt-6', false)}`
 }

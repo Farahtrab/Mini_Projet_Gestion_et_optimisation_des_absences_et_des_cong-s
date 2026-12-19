@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import tn.enetcom.gestionabsences.dto.CalendarEventDto;
+import tn.enetcom.gestionabsences.dto.EquipeOptionDto;
 import tn.enetcom.gestionabsences.service.calendar.CalendarService;
 import tn.enetcom.gestionabsences.service.calendar.IcsExportService;
 
@@ -57,6 +58,13 @@ public class CalendarController {
             @RequestParam(name = "teamId", required = false) Long teamId,
             @RequestParam(name = "role", defaultValue = "EMPLOYE") String role) {
         return calendarService.getCalendarEvents(teamId, role);
+    }
+
+    /** Teams offered in the calendar filter. */
+    @GetMapping("/api/calendar/equipes")
+    @ResponseBody
+    public List<EquipeOptionDto> getEquipes() {
+        return calendarService.getEquipes();
     }
 
     /**

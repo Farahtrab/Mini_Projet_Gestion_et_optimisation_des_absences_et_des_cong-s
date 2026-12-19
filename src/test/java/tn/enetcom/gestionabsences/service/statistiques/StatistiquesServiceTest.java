@@ -24,7 +24,7 @@ class StatistiquesServiceTest {
     // Le repository simule renvoie une liste vide : aucun jour ferie en juillet 2027
     // (le 25 juillet 2027 est un dimanche, il ne change rien)
     private final JourOuvreService jourOuvreService = new JourOuvreService(mock(JourFerieRepository.class));
-    private final StatistiquesService service = new StatistiquesService(jourOuvreService);
+    private final StatistiquesService service = new StatistiquesService(jourOuvreService, null, null, null);
 
     private Demande demande(TypeAbsence type, LocalDate debut, LocalDate fin) {
         Demande d = new Demande();

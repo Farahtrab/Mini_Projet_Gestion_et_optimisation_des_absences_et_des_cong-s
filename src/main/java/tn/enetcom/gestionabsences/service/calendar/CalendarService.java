@@ -1,133 +1,122 @@
 package tn.enetcom.gestionabsences.service.calendar;
 
-import org.springframework.stereotype.Service;
-import tn.enetcom.gestionabsences.dto.CalendarEventDto;
-
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import tn.enetcom.gestionabsences.dto.CalendarEventDto;
+import tn.enetcom.gestionabsences.dto.EquipeOptionDto;
+import tn.enetcom.gestionabsences.entity.Demande;
+import tn.enetcom.gestionabsences.entity.Employe;
+import tn.enetcom.gestionabsences.entity.JourFerie;
+import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
+import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
+import tn.enetcom.gestionabsences.repository.DemandeRepository;
+import tn.enetcom.gestionabsences.repository.EquipeRepository;
+import tn.enetcom.gestionabsences.repository.JourFerieRepository;
 
 @Service
+@Transactional(readOnly = true)
 public class CalendarService {
 
     // Color codes matching our Figma design system
     public static final String COLOR_HOLIDAY = "#FEE2E2";        // Soft Red/Pink
     public static final String COLOR_PAID_LEAVE = "#D1FAE5";      // Soft Mint Green
+    public static final String COLOR_UNPAID_LEAVE = "#CFFAFE";    // Soft Cyan
     public static final String COLOR_SICKNESS = "#EDE9FE";        // Soft Purple
+    public static final String COLOR_BIRTH = "#DBEAFE";           // Soft Blue
+    public static final String COLOR_DEATH = "#FFEDD5";           // Soft Orange
     public static final String COLOR_ABSENT = "#E2E8F0";          // Neutral grey: reason hidden (RG-04)
     public static final String COLOR_PENDING = "#FEF3C7";         // Soft Amber
 
+    /** RG-04 : seuls le manager et les RH voient ces motifs. */
+    private static final Set<TypeAbsence> MOTIFS_CONFIDENTIELS =
+            EnumSet.of(TypeAbsence.MALADIE, TypeAbsence.CONGE_NAISSANCE, TypeAbsence.CONGE_DECES);
+
+    private static final List<StatutDemande> STATUTS_AFFICHES =
+            List.of(StatutDemande.APPROUVEE, StatutDemande.EN_ATTENTE);
+
+    private final DemandeRepository demandeRepository;
+    private final JourFerieRepository jourFerieRepository;
+    private final EquipeRepository equipeRepository;
+
+    public CalendarService(DemandeRepository demandeRepository, JourFerieRepository jourFerieRepository,
+            EquipeRepository equipeRepository) {
+        this.demandeRepository = demandeRepository;
+        this.jourFerieRepository = jourFerieRepository;
+        this.equipeRepository = equipeRepository;
+    }
+
     /**
-     * Retrieves calendar events (public holidays + absences) formatted for the calendar.
+     * Retrieves calendar events (public holidays + approved and pending absences) from the database.
      * Applies privacy filtering based on the viewer's role and filters by team.
      *
-     * @param teamId The team identifier (null for all / default team)
+     * @param teamId The team identifier (null for all teams)
      * @param role The role of the connected user ("EMPLOYE", "MANAGER", "RH")
      * @return List of CalendarEventDto objects ready for calendar
      */
     public List<CalendarEventDto> getCalendarEvents(Long teamId, String role) {
+        boolean isPrivileged = "MANAGER".equalsIgnoreCase(role) || "RH".equalsIgnoreCase(role);
+
         List<CalendarEventDto> events = new ArrayList<>();
+        for (JourFerie ferie : jourFerieRepository.findAll()) {
+            events.add(new CalendarEventDto(ferie.getId(), ferie.getLibelle() + " (Férié)",
+                    ferie.getDate().toString(), ferie.getDate().plusDays(1).toString(), COLOR_HOLIDAY, true));
+        }
 
-        // 1. Tunisian Public Holidays (Scenario 1 & Figma)
-        events.addAll(getTunisianHolidays());
-
-        // 2. Team Absences (Scenario 5, Scenario 4, Figma) with privacy rules applied
-        events.addAll(getTeamLeaves(teamId, role));
-
+        List<Demande> demandes = teamId == null
+                ? demandeRepository.findAvecEmployeByStatutIn(STATUTS_AFFICHES)
+                : demandeRepository.findAvecEmployeByEquipeIdAndStatutIn(teamId, STATUTS_AFFICHES);
+        for (Demande demande : demandes) {
+            events.add(versEvenement(demande, isPrivileged));
+        }
         return events;
     }
 
-    /**
-     * Backward-compatible overload without teamId.
-     */
-    public List<CalendarEventDto> getCalendarEvents(String role) {
-        return getCalendarEvents(null, role);
+    /** Teams offered in the calendar filter. */
+    public List<EquipeOptionDto> getEquipes() {
+        return equipeRepository.findAll().stream()
+                .map(equipe -> new EquipeOptionDto(equipe.getId(), equipe.getNom()))
+                .toList();
     }
 
-    /**
-     * Returns Tunisian public holidays.
-     */
-    private List<CalendarEventDto> getTunisianHolidays() {
-        List<CalendarEventDto> holidays = new ArrayList<>();
+    private CalendarEventDto versEvenement(Demande demande, boolean isPrivileged) {
+        boolean masque = !isPrivileged && MOTIFS_CONFIDENTIELS.contains(demande.getType());
+        boolean enAttente = demande.getStatut() == StatutDemande.EN_ATTENTE;
+        Employe employe = demande.getEmploye();
 
-        // 25 Juillet 2027: Fête de la République
-        holidays.add(new CalendarEventDto(
-                101L,
-                "Fête de la République",
-                "2027-07-25",
-                "2027-07-26",
-                COLOR_HOLIDAY,
-                true
-        ));
+        String motif = masque ? "Absent" : libelle(demande.getType());
+        String titre = (enAttente ? "🕒 " : "✔ ") + employe.getPrenom() + " " + employe.getNom() + " - " + motif
+                + (enAttente ? " (en attente)" : "");
+        // The color must not reveal a hidden reason
+        String couleur = enAttente ? COLOR_PENDING : masque ? COLOR_ABSENT : couleur(demande.getType());
 
-        // 13 Août 2027: Fête de la Femme (exact Figma match)
-        holidays.add(new CalendarEventDto(
-                102L,
-                "Fête de la Femme (Férié)",
-                "2027-08-13",
-                "2027-08-14",
-                COLOR_HOLIDAY,
-                true
-        ));
-
-        return holidays;
+        return new CalendarEventDto(demande.getId(), titre, demande.getDateDebut().toString(),
+                demande.getDateFin().plusDays(1).toString(), // FullCalendar end date is exclusive
+                couleur, true);
     }
 
-    /**
-     * Returns leave requests matching the Figma mockup and test scenarios.
-     * Privacy rule: Peers see "Absent", Managers/RH see the full reason ("Maladie").
-     */
-    private List<CalendarEventDto> getTeamLeaves(Long teamId, String role) {
-        List<CalendarEventDto> leaves = new ArrayList<>();
+    private static String libelle(TypeAbsence type) {
+        return switch (type) {
+            case CONGE_PAYE -> "Congé payé";
+            case CONGE_SANS_SOLDE -> "Congé sans solde";
+            case MALADIE -> "Maladie";
+            case CONGE_NAISSANCE -> "Congé de naissance";
+            case CONGE_DECES -> "Congé de décès";
+        };
+    }
 
-        // If filtering by another team than Support (id = 1), return empty
-        if (teamId != null && teamId != 1L) {
-            return leaves;
-        }
-
-        boolean isPrivileged = "MANAGER".equalsIgnoreCase(role) || "RH".equalsIgnoreCase(role);
-
-        // 1. Sonia - Congé Payé (16 - 20 Août 2027) - Result of Scenario 5 optimization
-        leaves.add(new CalendarEventDto(
-                1L,
-                "✔ Sonia - Congé Payé (16 - 20 Août)",
-                "2027-08-16",
-                "2027-08-21", // FullCalendar end date is exclusive
-                COLOR_PAID_LEAVE,
-                true
-        ));
-
-        // 2. Paul - Maladie (23 Août 2027)
-        // Privacy rule from subject: Co-workers see "Paul: Absent", Manager sees "Paul: Maladie"
-        String paulTitle = isPrivileged ? "● Paul: Maladie" : "● Paul: Absent";
-        leaves.add(new CalendarEventDto(
-                2L,
-                paulTitle,
-                "2027-08-23",
-                "2027-08-24",
-                isPrivileged ? COLOR_SICKNESS : COLOR_ABSENT, // The color must not reveal the reason
-                true
-        ));
-
-        // 3. Karim - En attente (24 Août 2027)
-        leaves.add(new CalendarEventDto(
-                3L,
-                "🕒 Karim - En attente",
-                "2027-08-24",
-                "2027-08-25",
-                COLOR_PENDING,
-                true
-        ));
-
-        // 4. Karim - En attente (31 Août 2027)
-        leaves.add(new CalendarEventDto(
-                4L,
-                "🕒 Karim - En attente",
-                "2027-08-31",
-                "2027-09-01",
-                COLOR_PENDING,
-                true
-        ));
-
-        return leaves;
+    private static String couleur(TypeAbsence type) {
+        return switch (type) {
+            case CONGE_PAYE -> COLOR_PAID_LEAVE;
+            case CONGE_SANS_SOLDE -> COLOR_UNPAID_LEAVE;
+            case MALADIE -> COLOR_SICKNESS;
+            case CONGE_NAISSANCE -> COLOR_BIRTH;
+            case CONGE_DECES -> COLOR_DEATH;
+        };
     }
 }

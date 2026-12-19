@@ -34,7 +34,7 @@ public class IcsExportService {
     }
 
     /**
-     * @param teamId identifiant de l'équipe (null pour l'équipe par défaut)
+     * @param teamId identifiant de l'équipe (null pour toutes les équipes)
      * @return le contenu du fichier .ics : jours fériés et absences approuvées
      */
     public String exporter(Long teamId) {

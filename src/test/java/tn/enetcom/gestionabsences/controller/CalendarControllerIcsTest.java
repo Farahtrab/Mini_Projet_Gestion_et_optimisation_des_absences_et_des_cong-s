@@ -13,11 +13,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import tn.enetcom.gestionabsences.service.calendar.CalendarService;
+import tn.enetcom.gestionabsences.service.calendar.CalendrierDeTest;
 import tn.enetcom.gestionabsences.service.calendar.IcsExportService;
 
 class CalendarControllerIcsTest {
 
-    private final CalendarService calendarService = new CalendarService();
+    private final CalendarService calendarService = CalendrierDeTest.service();
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
             new CalendarController(calendarService, new IcsExportService(calendarService))).build();
 
@@ -28,14 +29,14 @@ class CalendarControllerIcsTest {
                 .andExpect(content().contentType("text/calendar;charset=UTF-8"))
                 .andExpect(header().string("Content-Disposition", containsString("filename=\"absences.ics\"")))
                 .andExpect(content().string(startsWith("BEGIN:VCALENDAR\r\n")))
-                .andExpect(content().string(containsString("Congé Payé")));
+                .andExpect(content().string(containsString("Congé payé")));
     }
 
     @Test
     void leRoleDemandeNeRevelePasLeMotifRG04() throws Exception {
         mockMvc.perform(get("/api/calendar/export.ics").param("role", "MANAGER"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Paul: Absent")))
+                .andExpect(content().string(containsString("Paul Test - Absent")))
                 .andExpect(content().string(not(containsString("Maladie"))));
     }
 }

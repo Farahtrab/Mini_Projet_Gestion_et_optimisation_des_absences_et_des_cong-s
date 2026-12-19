@@ -278,6 +278,9 @@
         .dot-pending { background: #F59E0B; }
         .dot-sickness { background: #8B5CF6; }
         .dot-absent { background: #94A3B8; }
+        .dot-unpaid { background: #06B6D4; }
+        .dot-birth { background: #3B82F6; }
+        .dot-death { background: #F97316; }
         .dot-holiday { background: #EF4444; }
     </style>
 </head>
@@ -290,10 +293,8 @@
                 <span class="brand-icon">📅</span>
                 <span>Gestion des absences</span>
             </div>
-            <select class="team-selector">
-                <option selected>Équipe Support</option>
-                <option>Équipe Développement</option>
-                <option>Équipe RH</option>
+            <select id="teamSelector" class="team-selector" onchange="reloadCalendarEvents()">
+                <option value="">Toutes les équipes</option>
             </select>
         </div>
 
@@ -357,6 +358,18 @@
                 <span>Absent (motif masqué)</span>
             </div>
             <div class="legend-item">
+                <span class="legend-dot dot-unpaid"></span>
+                <span>Sans solde</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-dot dot-birth"></span>
+                <span>Naissance</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-dot dot-death"></span>
+                <span>Décès</span>
+            </div>
+            <div class="legend-item">
                 <span class="legend-dot dot-holiday"></span>
                 <span>Jour Férié</span>
             </div>
@@ -367,7 +380,7 @@
     <script>
         let calendar;
 
-        // Mock data matching CalendarService for instant preview without backend/DB
+        // Sample data, used only when this file is opened directly without the server
         function getMockEvents(role) {
             const isManager = role === 'MANAGER';
             return [
@@ -441,8 +454,11 @@
                 events: function(fetchInfo, successCallback, failureCallback) {
                     const currentRole = document.getElementById('roleSelector').value;
                     
-                    // Try fetching from Spring Boot API first; fallback to local mock if server is off
-                    fetch('/api/calendar/events?role=' + currentRole)
+                    if (location.protocol === 'file:') {
+                        successCallback(getMockEvents(currentRole));
+                        return;
+                    }
+                    fetch('/api/calendar/events?role=' + currentRole + teamParam('&'))
                         .then(response => {
                             if (!response.ok) throw new Error("Network response not ok");
                             return response.json();
@@ -460,16 +476,37 @@
                             successCallback(formatted);
                         })
                         .catch(err => {
-                            // Backend not reachable -> use local mock events!
-                            console.log("Loading offline preview events for role:", currentRole);
-                            successCallback(getMockEvents(currentRole));
+                            // Never show sample absences as if they came from the database
+                            console.error('Calendar loading error:', err);
+                            failureCallback(err);
+                            alert("Impossible de charger le calendrier : le serveur ne répond pas.");
                         });
                 }
             });
 
             calendar.render();
             updateTitle();
+            loadTeams();
         });
+
+        function teamParam(prefix) {
+            const teamId = document.getElementById('teamSelector').value;
+            return teamId ? prefix + 'teamId=' + encodeURIComponent(teamId) : '';
+        }
+
+        async function loadTeams() {
+            if (location.protocol === 'file:') return;
+            try {
+                const response = await fetch('/api/calendar/equipes');
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const selector = document.getElementById('teamSelector');
+                for (const equipe of await response.json()) {
+                    selector.add(new Option('Équipe ' + equipe.nom, equipe.id));
+                }
+            } catch (err) {
+                console.error('Team list loading error:', err);
+            }
+        }
 
         function updateTitle() {
             if (calendar) {
@@ -487,7 +524,7 @@
 
         async function exportIcs() {
             try {
-                const response = await fetch('/api/calendar/export.ics');
+                const response = await fetch('/api/calendar/export.ics' + teamParam('?'));
                 if (!response.ok) throw new Error('HTTP ' + response.status);
                 const url = URL.createObjectURL(await response.blob());
                 const link = document.createElement('a');

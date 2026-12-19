@@ -16,7 +16,7 @@ class IcsExportServiceTest {
 
     private static final Instant GENERE_LE = Instant.parse("2027-08-01T09:30:00Z");
 
-    private final IcsExportService service = new IcsExportService(new CalendarService());
+    private final IcsExportService service = new IcsExportService(CalendrierDeTest.service());
 
     private String genererAvecTitre(String titre) {
         return service.generer(List.of(new CalendarEventDto(7L, titre, "2027-08-16", "2027-08-21",
@@ -47,7 +47,7 @@ class IcsExportServiceTest {
     @Test
     void masqueLeMotifDeMaladieRG04() {
         String ics = service.exporter(1L);
-        assertTrue(ics.contains("SUMMARY:Paul: Absent\r\n"));
+        assertTrue(ics.contains("SUMMARY:Paul Test - Absent\r\n"));
         assertFalse(ics.contains("Maladie"));
         assertFalse(ics.contains(CalendarService.COLOR_SICKNESS));
     }
@@ -62,7 +62,7 @@ class IcsExportServiceTest {
     @Test
     void uneAutreEquipeNeRecoitQueLesJoursFeries() {
         String ics = service.exporter(2L);
-        assertTrue(ics.contains("UID:ferie-101@"));
+        assertTrue(ics.contains("UID:ferie-2@"));
         assertFalse(ics.contains("UID:absence-"));
     }
 

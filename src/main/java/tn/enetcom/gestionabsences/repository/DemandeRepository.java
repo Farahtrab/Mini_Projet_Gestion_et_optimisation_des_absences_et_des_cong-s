@@ -16,6 +16,14 @@ import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
 @Repository
 public interface DemandeRepository extends JpaRepository<Demande, Long> {
 
+    @Query("SELECT d FROM Demande d JOIN FETCH d.employe WHERE d.statut IN :statuts ORDER BY d.dateDebut, d.id")
+    List<Demande> findAvecEmployeByStatutIn(@Param("statuts") List<StatutDemande> statuts);
+
+    @Query("SELECT d FROM Demande d JOIN FETCH d.employe e WHERE e.equipe.id = :equipeId AND d.statut IN :statuts ORDER BY d.dateDebut, d.id")
+    List<Demande> findAvecEmployeByEquipeIdAndStatutIn(
+            @Param("equipeId") Long equipeId,
+            @Param("statuts") List<StatutDemande> statuts);
+
     @Query("SELECT d FROM Demande d WHERE d.employe.equipe.id = :equipeId AND d.statut = :statut AND d.dateDebut <= :fin AND d.dateFin >= :debut ORDER BY d.dateCreation ASC")
     List<Demande> findByEquipeIdAndStatutAndPeriode(
             @Param("equipeId") Long equipeId,
