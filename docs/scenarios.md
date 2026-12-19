@@ -89,6 +89,6 @@ Colonne **Statut** : à remplir pendant les tests (OK / KO + lien vers la captur
 
 | Données de départ | Étapes | Résultat attendu | Statut |
 |---|---|---|---|
-| Fin du scénario 6 | 1. Léa annule sa demande approuvée du 9 au 13 août. | Solde de Léa **6 → 10** ; statut « annulée » ; disparaît du calendrier actif ; Nadia reçoit un mail. | ❌ KO partiel, rejoué par l'API le 19/12/2026 : solde 10, statut « annulée » et calendrier OK, mais **aucun mail envoyé à Nadia** (`reoptimiserApresAnnulation` ne notifie pas) |
+| Fin du scénario 6 | 1. Léa annule sa demande approuvée du 9 au 13 août. | Solde de Léa **6 → 10** ; statut « annulée » ; disparaît du calendrier actif ; Nadia reçoit un mail. | ✅ OK, rejoué par l'API le 19/12/2026 : solde 10, statut « annulée », retirée du calendrier, mail d'annulation envoyé à Nadia (vérifié avec un serveur SMTP de test, pas encore avec MailHog) |
 | | 2. Karim dépose un CP du lun. 23 au ven. 27 août 2027. | Demande enregistrée. | ✅ OK, rejoué par l'API le 19/12/2026 (5 jours calculés) |
 | | 3. Nadia relance l'optimisation sur la semaine du 23 au 27 août. | Planification recalculée **uniquement** pour cette semaine ; demande de Karim **accordée** (aucun conflit) ; calendrier mis à jour. | ✅ Testé (JUnit `ScenariosOptimisationTest`) et rejoué par l'API le 19/12/2026 : Karim 6, valeur 30, calendrier à jour |

@@ -10,6 +10,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 import tn.enetcom.gestionabsences.entity.Demande;
+import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 
 @Service
@@ -48,6 +49,34 @@ public class EmailNotificationService {
         message.setSubject("Décision sur votre demande d'absence " + demande.getReference() + " : " + decision.name());
         message.setText(construireCorps(demande, decision, commentaire));
 
+        envoyer(message, destinataire);
+    }
+
+    /** Prévient le manager qu'un membre de son équipe a annulé un congé approuvé (scénario 7). */
+    public void notifierAnnulation(Demande demande, Employe manager) {
+        if (mailSender == null || demande == null || demande.getEmploye() == null || manager == null) {
+            return;
+        }
+        String destinataire = manager.getEmail();
+        if (destinataire == null || destinataire.isBlank()) {
+            return;
+        }
+        String demandeur = demande.getEmploye().getPrenom() + " " + demande.getEmploye().getNom();
+
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(FROM_ADDRESS);
+        message.setTo(destinataire);
+        message.setSubject("Annulation de la demande d'absence " + demande.getReference() + " de " + demandeur);
+        message.setText("Bonjour " + manager.getPrenom() + ",\n\n"
+                + demandeur + " a annulé sa demande " + demande.getReference()
+                + " du " + demande.getDateDebut() + " au " + demande.getDateFin() + ".\n"
+                + "La période est de nouveau disponible pour l'équipe.\n"
+                + "\nCordialement,\nGestion des Absences");
+
+        envoyer(message, destinataire);
+    }
+
+    private void envoyer(SimpleMailMessage message, String destinataire) {
         try {
             mailSender.send(message);
         } catch (MailException ex) {

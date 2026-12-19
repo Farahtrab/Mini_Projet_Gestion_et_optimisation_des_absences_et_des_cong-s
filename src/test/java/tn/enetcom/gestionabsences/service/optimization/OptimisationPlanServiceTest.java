@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,6 +32,7 @@ import tn.enetcom.gestionabsences.entity.Demande;
 import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.Equipe;
 import tn.enetcom.gestionabsences.entity.JournalAction;
+import tn.enetcom.gestionabsences.entity.enums.RoleEmploye;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
 import tn.enetcom.gestionabsences.repository.DemandeRepository;
@@ -197,6 +199,27 @@ class OptimisationPlanServiceTest {
         verify(journalActionRepository, times(2)).save(any(JournalAction.class));
         verify(emailNotificationService).notifierDecision(sonia, StatutDemande.APPROUVEE, "OK Sprint 5");
         verify(emailNotificationService).notifierDecision(eq(paul), eq(StatutDemande.REFUSEE), anyString());
+    }
+
+    @Test
+    void reoptimiserApresAnnulation_previentSeulementLeManagerDeLEquipe() {
+        Demande lea = creerDemande(103L, 2L, "Léa", "Martin", 2, LocalDateTime.of(2027, 7, 1, 11, 0));
+        lea.setStatut(StatutDemande.APPROUVEE);
+        Employe nadia = creerDemande(1L, 1L, "Nadia", "Ben Salem", 8, LocalDateTime.now()).getEmploye();
+        nadia.setRole(RoleEmploye.MANAGER);
+        Employe karim = creerDemande(2L, 3L, "Karim", "Trabelsi", 6, LocalDateTime.now()).getEmploye();
+
+        when(demandeRepository.findById(103L)).thenReturn(Optional.of(lea));
+        when(equipeRepository.findById(1L)).thenReturn(Optional.of(lea.getEmploye().getEquipe()));
+        when(employeRepository.findByEquipeIdAndActifTrue(1L)).thenReturn(List.of(nadia, lea.getEmploye(), karim));
+
+        planService.reoptimiserApresAnnulation(103L);
+        // Deuxième appel : la demande est déjà annulée, pas de second mail
+        planService.reoptimiserApresAnnulation(103L);
+
+        verify(emailNotificationService, times(1)).notifierAnnulation(lea, nadia);
+        verify(emailNotificationService, never()).notifierAnnulation(lea, karim);
+        verify(emailNotificationService, never()).notifierAnnulation(lea, lea.getEmploye());
     }
 
     @Test

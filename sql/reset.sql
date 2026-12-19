@@ -28,6 +28,10 @@ INSERT INTO employe (id, matricule, nom, prenom, email, date_embauche, solde_con
 (5, 'EMP-005', 'Dubois', 'Paul', 'paul.dubois@entreprise.tn', '2026-01-15', 5.00, TRUE, 1),
 (6, 'EMP-006', 'Gharbi', 'Omar', 'omar.rh@entreprise.tn', '2022-01-15', 25.00, TRUE, 2);
 
+-- Rôles : Nadia est manager du Support, Omar est RH (colonne ajoutée par schema.sql)
+UPDATE employe SET role = 'MANAGER' WHERE matricule = 'EMP-001';
+UPDATE employe SET role = 'RH' WHERE matricule = 'EMP-006';
+
 -- Jours fériés 2027
 INSERT INTO jour_ferie (id, date, libelle) VALUES
 (1, '2027-07-25', 'Fête de la République'),

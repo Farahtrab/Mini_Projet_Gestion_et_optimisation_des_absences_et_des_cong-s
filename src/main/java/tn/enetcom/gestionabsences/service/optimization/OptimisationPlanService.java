@@ -200,6 +200,7 @@ public class OptimisationPlanService {
             }
             demandeRepository.save(d);
             enregistrerJournal("ANNULATION_CONGE", d, "Annulation et ré-optimisation ciblée (RG-06)");
+            notifierAnnulation(d);
         }
 
         if (d.getEmploye() == null || d.getEmploye().getEquipe() == null) {
@@ -224,6 +225,18 @@ public class OptimisationPlanService {
     private void notifierDecision(Demande d, StatutDemande statut, String commentaire) {
         if (emailNotificationService != null) {
             emailNotificationService.notifierDecision(d, statut, commentaire);
+        }
+    }
+
+    /** Scénario 7 : prévient le ou les managers actifs de l'équipe (sauf l'auteur de la demande). */
+    private void notifierAnnulation(Demande d) {
+        if (emailNotificationService == null || d.getEmploye() == null || d.getEmploye().getEquipe() == null) {
+            return;
+        }
+        for (Employe membre : employeRepository.findByEquipeIdAndActifTrue(d.getEmploye().getEquipe().getId())) {
+            if (membre.isManager() && !membre.getId().equals(d.getEmploye().getId())) {
+                emailNotificationService.notifierAnnulation(d, membre);
+            }
         }
     }
 

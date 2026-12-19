@@ -19,10 +19,19 @@ CREATE TABLE IF NOT EXISTS employe (
     date_embauche DATE NOT NULL,
     solde_conge DECIMAL(5,2) NOT NULL DEFAULT 0.00,
     actif BOOLEAN NOT NULL DEFAULT TRUE,
+    role VARCHAR(20) NOT NULL DEFAULT 'EMPLOYE',
     equipe_id BIGINT NOT NULL,
     CONSTRAINT fk_employe_equipe FOREIGN KEY (equipe_id) REFERENCES equipe(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT chk_solde_conge CHECK (solde_conge >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Ajoute la colonne role si la table employe existait déjà sans elle
+SET @requete = IF((SELECT COUNT(*) FROM information_schema.columns
+                   WHERE table_schema = DATABASE() AND table_name = 'employe' AND column_name = 'role') = 0,
+                  'ALTER TABLE employe ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT ''EMPLOYE'' AFTER actif', 'DO 0');
+PREPARE ajout_role FROM @requete;
+EXECUTE ajout_role;
+DEALLOCATE PREPARE ajout_role;
 
 -- 3. Table des jours fériés tunisiens
 CREATE TABLE IF NOT EXISTS jour_ferie (

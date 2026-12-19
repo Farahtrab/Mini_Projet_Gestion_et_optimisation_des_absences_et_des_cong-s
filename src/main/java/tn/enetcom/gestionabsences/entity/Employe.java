@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
+import tn.enetcom.gestionabsences.entity.enums.RoleEmploye;
 
 @Entity
 @Table(name = "employe")
@@ -35,6 +36,10 @@ public class Employe {
 
     @Column(nullable = false)
     private Boolean actif = true;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", length = 20)
+    private RoleEmploye role = RoleEmploye.EMPLOYE;
 
     // Plusieurs employés peuvent appartenir à une équipe
     @ManyToOne(fetch = FetchType.LAZY)
@@ -154,6 +159,22 @@ public class Employe {
 
     public void setDemandes(List<Demande> demandes) {
         this.demandes = demandes;
+    }
+
+    public RoleEmploye getRole() {
+        return role;
+    }
+
+    public void setRole(RoleEmploye role) {
+        this.role = role;
+    }
+
+    public boolean isManager() {
+        return RoleEmploye.MANAGER.equals(this.role);
+    }
+
+    public boolean isRh() {
+        return RoleEmploye.RH.equals(this.role);
     }
 
     /**

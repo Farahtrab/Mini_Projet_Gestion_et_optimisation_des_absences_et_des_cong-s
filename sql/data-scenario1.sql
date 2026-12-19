@@ -25,6 +25,10 @@ ON DUPLICATE KEY UPDATE
     nom = VALUES(nom), prenom = VALUES(prenom), email = VALUES(email),
     date_embauche = VALUES(date_embauche), solde_conge = VALUES(solde_conge), equipe_id = VALUES(equipe_id);
 
+-- Rôles : Nadia est manager du Support, Omar est RH (colonne ajoutée par schema.sql)
+UPDATE employe SET role = 'MANAGER' WHERE matricule = 'EMP-001';
+UPDATE employe SET role = 'RH' WHERE matricule = 'EMP-006';
+
 -- 3. Jours fériés tunisiens de l'année 2027 (Scénario 1)
 INSERT INTO jour_ferie (id, date, libelle) VALUES
 (1, '2027-07-25', 'Fête de la République'),
