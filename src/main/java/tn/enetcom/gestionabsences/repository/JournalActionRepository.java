@@ -20,4 +20,8 @@ public interface JournalActionRepository extends JpaRepository<JournalAction, Lo
     /** Filtre par employé et par type d'action. */
     List<JournalAction> findByEmployeEmailIgnoreCaseAndActionOrderByDateActionDescIdDesc(
             String employeEmail, TypeAction action);
+
+    /** Lignes d'un type dont le détail commence par ce texte, pour ces employés. */
+    long countByActionAndDetailStartingWithAndEmployeEmailIn(
+            TypeAction action, String debutDetail, List<String> employeEmails);
 }

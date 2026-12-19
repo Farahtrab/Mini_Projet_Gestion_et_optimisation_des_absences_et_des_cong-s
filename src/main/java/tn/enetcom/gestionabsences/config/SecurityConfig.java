@@ -9,7 +9,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+
+import tn.enetcom.gestionabsences.service.auth.AccesDemandes;
+
 @Configuration
 public class SecurityConfig {
 
@@ -19,7 +23,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, AccesDemandes acces) throws Exception {
         http
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
@@ -43,9 +47,19 @@ public class SecurityConfig {
                 .requestMatchers("/api/optimisation/**", "/api/validations/**").hasRole("MANAGER")
                 .requestMatchers("/api/statistiques/**").hasAnyRole("MANAGER", "RH")
 
-                // Approuver ou refuser une demande (chemin du binôme B) : managers et RH seulement.
-                .requestMatchers(HttpMethod.PUT, "/api/demandes/*/approuver", "/api/demandes/*/refuser")
-                    .hasAnyRole("MANAGER", "RH")
+                // Approuver ou refuser passe par /api/validations (règles, mail et journal) : ce second chemin
+                // (binôme B) permettrait à un manager de valider sa propre demande.
+                .requestMatchers(HttpMethod.PUT, "/api/demandes/*/approuver", "/api/demandes/*/refuser").denyAll()
+
+                // Demandes : un collègue ne voit ni n'annule la demande d'un autre (justificatif confidentiel).
+                .requestMatchers(HttpMethod.GET, "/api/demandes").hasRole("RH")
+                .requestMatchers(HttpMethod.GET, "/api/demandes/calculer-duree").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/demandes/employe/{id:\\d+}").access((compte, requete) ->
+                    new AuthorizationDecision(acces.peutLireEmploye(compte.get(), requete.getVariables().get("id"))))
+                .requestMatchers(HttpMethod.GET, "/api/demandes/{id:\\d+}", "/api/demandes/{id:\\d+}/*").access((compte, requete) ->
+                    new AuthorizationDecision(acces.peutLire(compte.get(), requete.getVariables().get("id"))))
+                .requestMatchers(HttpMethod.PATCH, "/api/demandes/{id:\\d+}/annuler").access((compte, requete) ->
+                    new AuthorizationDecision(acces.peutAnnuler(compte.get(), requete.getVariables().get("id"))))
 
                 .anyRequest().authenticated())
             .formLogin(form -> form

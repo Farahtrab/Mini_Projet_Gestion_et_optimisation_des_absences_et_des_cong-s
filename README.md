@@ -1,75 +1,130 @@
-# Gestion des Absences et des Congés
+# Gestion et optimisation des absences et des congés
 
-Spring Boot web application for managing and optimizing employee leave requests.
+Application web pour déposer, valider et planifier les absences des employés : demandes, règles de gestion, calendrier d'équipe, optimisation, statistiques, journal des actions et notifications en temps réel.
 
----
-
-## Tech Stack
-
-- **Backend**: Java 17, Spring Boot
-- **Database**: MySQL, Spring Data JPA
-- **Frontend**: HTML, CSS, JavaScript
-- **Security**: Spring Security (BCrypt)
-- **Mailing**: MailHog
+Mini-projet ENET'Com, IDSD 2, équipe 4.
 
 ---
 
-## Package Structure
+## Technologies
+
+- **Back-end** : Java 17, Spring Boot (Web, Security, Data JPA, Mail), Maven
+- **Base de données** : MySQL (XAMPP)
+- **Front-end** : HTML, CSS, JavaScript
+- **Sécurité** : Spring Security, mots de passe hachés avec BCrypt
+- **Mails** : MailHog (fausse boîte mail, aucun envoi réel)
+
+---
+
+## Installation
+
+À installer une seule fois :
+
+1. Java 17 ou plus récent (`java -version` pour vérifier). Maven est inclus dans le projet.
+2. [XAMPP](https://www.apachefriends.org/), pour MySQL et phpMyAdmin.
+3. [MailHog](https://github.com/mailhog/MailHog/releases), pour voir les mails envoyés.
+
+Puis préparer la base :
+
+1. Dans XAMPP, démarrer **MySQL** et **Apache**. Ne pas démarrer Tomcat : il occupe le port 8080 de l'application.
+2. Dans phpMyAdmin (<http://localhost/phpmyadmin>), créer une base vide nommée `absences`.
+3. Lancer l'application une première fois (voir ci-dessous) : elle crée les tables.
+4. Dans phpMyAdmin, choisir la base `absences`, onglet **Importer**, fichier `sql/reset.sql`. Ce script crée les comptes de test.
+
+La connexion à MySQL (utilisateur `root`, sans mot de passe) se règle dans `src/main/resources/application.properties`.
+
+---
+
+## Lancement
+
+1. Démarrer **MySQL** dans XAMPP.
+2. Lancer **MailHog**. Les mails se lisent sur <http://localhost:8025>.
+3. À la racine du projet :
+
+   ```bash
+   # Windows
+   .\mvnw.cmd spring-boot:run
+
+   # Mac / Linux
+   ./mvnw spring-boot:run
+   ```
+
+4. Ouvrir <http://localhost:8080>. Pour arrêter : `Ctrl + C`.
+
+Lancer les tests (MySQL démarré, comptes de test importés) : `.\mvnw.cmd test`
+
+---
+
+## Comptes de test
+
+Mot de passe commun : `password`
+
+| Compte | Rôle | Équipe | Solde de départ |
+| --- | --- | --- | --- |
+| `omar.rh@entreprise.tn` | RH | Ressources Humaines | 25 jours |
+| `nadia.manager@entreprise.tn` | Manager | Support | 18 jours |
+| `lea.martin@entreprise.tn` | Employé | Support | 10 jours |
+| `karim.trabelsi@entreprise.tn` | Employé | Support | 20 jours |
+| `sonia.dridi@entreprise.tn` | Employé | Support | 12 jours |
+| `paul.dubois@entreprise.tn` | Employé | Support | 5 jours |
+
+## Rôles
+
+| Rôle | Accès |
+| --- | --- |
+| Employé | Ses demandes, son calendrier |
+| Manager | Comme l'employé, plus : validation des demandes de son équipe, calendrier d'équipe, optimisation, statistiques de son équipe |
+| RH | Employés, équipes, jours fériés, journal des actions, statistiques, validation des demandes des managers |
+
+Un manager ne valide jamais sa propre demande : elle est traitée par les RH.
+
+La cloche prévient le valideur quand une demande arrive et l'employé quand la décision est prise. Elle se met à jour toutes les 10 secondes, sans recharger la page.
+
+---
+
+## Remise à zéro
+
+Pour rejouer les scénarios depuis le début, importer de nouveau `sql/reset.sql` dans la base `absences`.
+
+> **Attention :** ce script efface toutes les données de la base, puis remet les données de départ du scénario 1.
+
+---
+
+## Structure du projet
 
 ```text
 src/main/java/tn/enetcom/gestionabsences/
-│
-├── config/           # Security configuration (roles, access rules)
-├── entity/           # Database models (tables)
-│   └── enums/        # Shared constants (Role, TypeAbsence, StatutDemande)
-├── repository/       # Database access (Spring Data JPA)
-├── service/          # Business logic
-│   ├── auth/         # Login & account management
-│   ├── notification/ # Email notifications
-│   ├── conflit/      # Conflict detection & working-day calculation
-│   ├── calendar/     # Calendar feed & .ics export
-│   └── optimization/ # Priority scoring & optimization algorithms
-├── controller/       # Web endpoints (REST API)
-└── dto/              # Data objects sent to/from the frontend
+├── config/           # Sécurité (rôles, règles d'accès) et pages
+├── controller/       # API REST appelées par les pages
+├── dto/              # Données échangées avec les pages
+├── entity/           # Tables de la base
+│   └── enums/        # Rôles, types d'absence, statuts, actions du journal
+├── repository/       # Accès à la base (Spring Data JPA)
+└── service/          # Règles de gestion
+    ├── auth/         # Connexion
+    ├── journal/      # Journal des actions
+    └── notification/ # Mails et notifications de la cloche
 
 src/main/resources/
-│
-├── application.properties  # Database & mail config
-├── static/
-│   ├── css/                # Stylesheets
-│   └── js/                 # JavaScript libraries
-└── templates/              # HTML pages
+├── application.properties  # Base de données et mails
+├── schema.sql, data.sql    # Tables et données initiales (lancés au démarrage)
+├── static/                 # CSS et JavaScript
+└── templates/              # Pages HTML
+
+sql/reset.sql               # Remise à zéro (lancé à la main)
+
+src/test/java/              # Tests (accès par rôle, sécurité, notifications)
 ```
 
 ---
 
-## How to Run
-
-1. Start **MySQL** in XAMPP (database: `absences`).
-2. Start **MailHog** (web UI at `http://localhost:8025`).
-3. Run the application:
-
-**Windows:**
-```bash
-.\mvnw.cmd spring-boot:run
-```
-
-**Mac/Linux:**
-```bash
-./mvnw spring-boot:run
-```
-
-4. Open `http://localhost:8080`.
-
----
-
-## Git Branches
+## Branches Git
 
 ```text
-main                                    → Protected. Validated code only.
-feature/binome-a-auth-security          → Binome A (M1, M2)
-feature/binome-b-demandes-conflits      → Binome B (M3, M4)
-feature/binome-c-calendar-optimization  → Binome C (M5, M6)
+main                                          → protégée, code validé seulement
+feature/binome-a-auth-security                → binôme A (M1, M2)
+feature/binome-b-règles-de-gestion-et-conflits → binôme B (M3, M4)
+feature/binome-c-calendar-optimization        → binôme C (M5, M6)
 ```
 
-> **Important:** Never push directly to `main`. Always work on your assigned branch and open a Pull Request at the end of each sprint.
+> Ne jamais pousser directement sur `main` : travailler sur sa branche, puis ouvrir une pull request.

@@ -18,6 +18,9 @@ public class JournalService {
 
     private static final Logger LOG = LoggerFactory.getLogger(JournalService.class);
 
+    /** Début du détail d'une demande refusée par une règle de gestion, avant tout enregistrement. */
+    public static final String REFUS_A_LA_SAISIE = "Refus à la saisie : ";
+
     private final JournalActionRepository repository;
 
     public JournalService(JournalActionRepository repository) {
@@ -42,6 +45,13 @@ public class JournalService {
         } catch (RuntimeException e) {
             LOG.error("Échec de l'écriture dans le journal ({} pour {}) : {}", action, employeEmail, e.getMessage());
         }
+    }
+
+    /** Nombre de demandes refusées à la saisie pour ces employés (conflits des statistiques). */
+    @Transactional(readOnly = true)
+    public int refusALaSaisie(List<String> emails) {
+        return (int) repository.countByActionAndDetailStartingWithAndEmployeEmailIn(
+                TypeAction.REFUS, REFUS_A_LA_SAISIE, emails);
     }
 
     /** Écran RH : tout le journal, ou filtré par employé et/ou par type d'action. */

@@ -1,0 +1,12 @@
+/* Cloche des notifications (M1), chargé par js/cloche.js */
+.cloche { position: relative; display: inline-flex; padding: 6px; border-radius: 8px; cursor: pointer; }
+.cloche:hover { background: rgb(128 128 128 / .18); }
+.cloche-nombre {
+  position: absolute; top: -3px; right: -3px; min-width: 18px; padding: 0 5px;
+  border-radius: 9px; background: #be123c; color: #fff;
+  font: 600 11px/18px system-ui, sans-serif; text-align: center;
+}
+.cloche-nombre[hidden] { display: none; }
+.cloche-ligne { display: block; width: 100%; padding: 12px; border-radius: 8px; text-align: left; cursor: pointer; }
+.cloche-ligne:hover { background: #f1f5f9; }
+.cloche-ligne-nouvelle { background: #f0faf8; }

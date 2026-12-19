@@ -1,5 +1,7 @@
 package tn.enetcom.gestionabsences.service;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +29,7 @@ import tn.enetcom.gestionabsences.service.notification.NotificationService;
  * Suivi des demandes (M1) : mail + trace dans le journal, une fois la base à jour.
  * - dépôt d'une demande : mail « demande reçue » au valideur + trace CREATION
  * - annulation : mail au valideur + trace ANNULATION
+ * - plan d'optimisation validé : mail de décision à l'employé + trace OPTIMISATION, pour chaque demande
  * Le valideur est le manager de l'équipe ; pour la demande d'un manager, ce sont les RH.
  * Un mail ou une trace qui échoue ne doit jamais annuler l'action de l'utilisateur.
  */
@@ -40,13 +43,51 @@ public class SuiviDemandeService {
     private final JournalService journal;
     private final EmployeRepository employeRepository;
     private final ValidationRepository validationRepository;
+    private final JourOuvreService joursOuvres;
 
     public SuiviDemandeService(NotificationService notifications, JournalService journal,
-            EmployeRepository employeRepository, ValidationRepository validationRepository) {
+            EmployeRepository employeRepository, ValidationRepository validationRepository,
+            JourOuvreService joursOuvres) {
         this.notifications = notifications;
         this.journal = journal;
         this.employeRepository = employeRepository;
         this.validationRepository = validationRepository;
+        this.joursOuvres = joursOuvres;
+    }
+
+    /**
+     * À appeler avant les règles de gestion d'une nouvelle demande : ce qui vient du navigateur n'est pas fiable.
+     * Le demandeur est le compte connecté (seuls les RH saisissent pour un autre), la demande est toujours
+     * nouvelle et en attente, et la durée est recalculée.
+     */
+    public void avantCreation(Demande demande) {
+        Authentication compte = SecurityContextHolder.getContext().getAuthentication();
+        boolean rh = compte != null
+                && compte.getAuthorities().stream().anyMatch(a -> "ROLE_RH".equals(a.getAuthority()));
+        if (compte != null && !rh) {
+            demande.setEmploye(employeRepository.findByEmailIgnoreCase(compte.getName())
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Aucun employé n'est associé au compte " + compte.getName() + ".")));
+        }
+        demande.setId(null);
+        demande.setStatut(StatutDemande.EN_ATTENTE);
+        demande.setDateCreation(LocalDateTime.now());
+        demande.setDateDecision(null);
+        demande.setCommentaireDecision(null);
+        if (demande.getDateDebut() != null && demande.getDateFin() != null) {
+            demande.setDuree(BigDecimal.valueOf(
+                    joursOuvres.calculerJoursOuvres(demande.getDateDebut(), demande.getDateFin())));
+        }
+    }
+
+    /** Demande refusée par une règle de gestion : elle n'est pas enregistrée, mais le conflit est gardé au journal. */
+    public void refusALaSaisie(Demande demande, String regle) {
+        Employe employe = demande.getEmploye();
+        if (employe != null && employe.getEmail() != null) {
+            // Écrit tout de suite (transaction séparée) : celle de la demande va être annulée.
+            journal.tracer(auteurConnecte(), TypeAction.REFUS, employe.getEmail(), null,
+                    JournalService.REFUS_A_LA_SAISIE + regle);
+        }
     }
 
     /** À appeler juste après l'enregistrement d'une nouvelle demande. */
@@ -79,6 +120,21 @@ public class SuiviDemandeService {
         executerApresCommit(() -> {
             valideurs.forEach(email -> notifications.demandeAnnulee(email, nom, description));
             journal.tracer(auteur, TypeAction.ANNULATION, emailEmploye, idDemande, detail);
+        });
+    }
+
+    /** À appeler pour chaque demande décidée par un plan d'optimisation validé (motif : seulement pour un refus). */
+    public void apresOptimisation(Demande demande, boolean accordee, String motif) {
+        String description = description(demande);
+        String emailEmploye = demande.getEmploye().getEmail();
+        String auteur = auteurConnecte();
+        Long idDemande = demande.getId();
+        String detail = (accordee ? "Plan validé, demande accordée : " : "Plan validé, demande refusée : ") + description
+                + (!accordee && motif != null && !motif.isBlank() ? ". Motif : " + motif : "");
+
+        executerApresCommit(() -> {
+            notifications.decisionPrise(emailEmploye, accordee, description, motif);
+            journal.tracer(auteur, TypeAction.OPTIMISATION, emailEmploye, idDemande, detail);
         });
     }
 

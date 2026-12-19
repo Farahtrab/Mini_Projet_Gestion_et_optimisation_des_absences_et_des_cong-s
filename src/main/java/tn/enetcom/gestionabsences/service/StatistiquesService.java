@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import tn.enetcom.gestionabsences.dto.StatistiquesDto;
+import tn.enetcom.gestionabsences.dto.StatistiquesDto.Decisions;
 import tn.enetcom.gestionabsences.dto.StatistiquesDto.EquipeStatistiques;
 import tn.enetcom.gestionabsences.dto.StatistiquesDto.PointEvolution;
 import tn.enetcom.gestionabsences.dto.StatistiquesDto.Resume;
@@ -24,6 +25,7 @@ import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
 import tn.enetcom.gestionabsences.repository.DemandeRepository;
 import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.service.exception.AccesInterditException;
+import tn.enetcom.gestionabsences.service.journal.JournalService;
 
 /**
  * Statistiques (M1) : jours d'absence par équipe et par type, taux d'absentéisme, taux d'acceptation,
@@ -33,7 +35,7 @@ import tn.enetcom.gestionabsences.service.exception.AccesInterditException;
  * - jours d'absence = jours ouvrés (hors week-ends et jours fériés) des demandes APPROUVEE qui touchent le mois
  * - taux d'absentéisme = jours d'absence / (jours ouvrés du mois x effectif actif) x 100
  * - taux d'acceptation = approuvées / (approuvées + refusées) du mois x 100 ; les demandes annulées ne comptent pas
- * - conflits détectés = demandes refusées de l'équipe, cumul depuis le début (comme « Cumul depuis le début » de l'écran)
+ * - conflits détectés = demandes refusées de l'équipe, à la saisie ou par le valideur, cumul depuis le début (comme « Cumul depuis le début » de l'écran)
  */
 @Service
 @Transactional(readOnly = true)
@@ -44,12 +46,14 @@ public class StatistiquesService {
     private final DemandeRepository demandeRepository;
     private final EmployeRepository employeRepository;
     private final JourOuvreService jourOuvreService;
+    private final JournalService journal;
 
     public StatistiquesService(DemandeRepository demandeRepository, EmployeRepository employeRepository,
-            JourOuvreService jourOuvreService) {
+            JourOuvreService jourOuvreService, JournalService journal) {
         this.demandeRepository = demandeRepository;
         this.employeRepository = employeRepository;
         this.jourOuvreService = jourOuvreService;
+        this.journal = journal;
     }
 
     /** RH : toutes les équipes, ou une seule si equipeId est renseigné. */
@@ -122,12 +126,10 @@ public class StatistiquesService {
                 debut, fin);
         List<Demande> refusees = demandeRepository.findDemandesEquipeSurPeriode(idEquipe, StatutDemande.REFUSEE,
                 debut, fin);
-        int conflits = demandeRepository.findByEmployeEquipeIdAndStatut(idEquipe, StatutDemande.REFUSEE).size();
+        int conflits = demandeRepository.findByEmployeEquipeIdAndStatut(idEquipe, StatutDemande.REFUSEE).size()
+                + journal.refusALaSaisie(membres.stream().map(Employe::getEmail).toList());
 
-        Map<TypeAbsence, Integer> parType = new EnumMap<>(TypeAbsence.class);
-        for (TypeAbsence t : TypeAbsence.values()) {
-            parType.put(t, 0);
-        }
+        Map<TypeAbsence, Integer> parType = zeroParType();
         for (Demande d : approuvees) {
             LocalDate a = d.getDateDebut().isAfter(debut) ? d.getDateDebut() : debut;
             LocalDate b = d.getDateFin().isBefore(fin) ? d.getDateFin() : fin;
@@ -135,17 +137,46 @@ public class StatistiquesService {
                 parType.merge(d.getType(), jourOuvreService.calculerJoursOuvres(a, b), Integer::sum);
             }
         }
-        return new Brut(effectif, parType, approuvees.size(), refusees.size(), conflits);
+        return new Brut(effectif, parType, compterParType(approuvees), compterParType(refusees), conflits);
+    }
+
+    private static Map<TypeAbsence, Integer> compterParType(List<Demande> demandes) {
+        Map<TypeAbsence, Integer> nombre = zeroParType();
+        demandes.forEach(d -> nombre.merge(d.getType(), 1, Integer::sum));
+        return nombre;
+    }
+
+    private static Map<TypeAbsence, Integer> zeroParType() {
+        Map<TypeAbsence, Integer> zero = new EnumMap<>(TypeAbsence.class);
+        for (TypeAbsence t : TypeAbsence.values()) {
+            zero.put(t, 0);
+        }
+        return zero;
+    }
+
+    private static int total(Map<TypeAbsence, Integer> parType) {
+        return parType.values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    private static Map<TypeAbsence, Integer> somme(Map<TypeAbsence, Integer> a, Map<TypeAbsence, Integer> b) {
+        Map<TypeAbsence, Integer> somme = new EnumMap<>(a);
+        b.forEach((type, nombre) -> somme.merge(type, nombre, Integer::sum));
+        return somme;
     }
 
     private static Resume resume(Brut b, int joursOuvresMois) {
         Map<String, Integer> joursParType = new LinkedHashMap<>();
         b.parType().forEach((type, jours) -> joursParType.put(type.name(), jours));
-        int decidees = b.approuvees() + b.refusees();
-        Double acceptation = decidees > 0 ? arrondi(100.0 * b.approuvees() / decidees) : null;
+        Map<String, Decisions> decisions = new LinkedHashMap<>();
+        b.approuvees().forEach((type, nombre) ->
+                decisions.put(type.name(), new Decisions(nombre, b.refusees().get(type))));
+        int approuvees = total(b.approuvees());
+        int refusees = total(b.refusees());
+        int decidees = approuvees + refusees;
+        Double acceptation = decidees > 0 ? arrondi(100.0 * approuvees / decidees) : null;
         return new Resume(b.effectif(), b.joursAbsence(), joursParType,
-                taux(b.joursAbsence(), joursOuvresMois * b.effectif()), b.approuvees(), b.refusees(), acceptation,
-                b.conflits());
+                taux(b.joursAbsence(), joursOuvresMois * b.effectif()), approuvees, refusees, acceptation,
+                b.conflits(), decisions);
     }
 
     private static double taux(int joursAbsence, int capacite) {
@@ -157,25 +188,20 @@ public class StatistiquesService {
     }
 
     /** Chiffres bruts qui s'additionnent d'une équipe à l'autre. */
-    private record Brut(int effectif, Map<TypeAbsence, Integer> parType, int approuvees, int refusees, int conflits) {
+    private record Brut(int effectif, Map<TypeAbsence, Integer> parType, Map<TypeAbsence, Integer> approuvees,
+            Map<TypeAbsence, Integer> refusees, int conflits) {
 
         static Brut vide() {
-            Map<TypeAbsence, Integer> zero = new EnumMap<>(TypeAbsence.class);
-            for (TypeAbsence t : TypeAbsence.values()) {
-                zero.put(t, 0);
-            }
-            return new Brut(0, zero, 0, 0, 0);
+            return new Brut(0, zeroParType(), zeroParType(), zeroParType(), 0);
         }
 
         int joursAbsence() {
-            return parType.values().stream().mapToInt(Integer::intValue).sum();
+            return total(parType);
         }
 
         Brut plus(Brut autre) {
-            Map<TypeAbsence, Integer> somme = new EnumMap<>(parType);
-            autre.parType.forEach((type, jours) -> somme.merge(type, jours, Integer::sum));
-            return new Brut(effectif + autre.effectif, somme, approuvees + autre.approuvees,
-                    refusees + autre.refusees, conflits + autre.conflits);
+            return new Brut(effectif + autre.effectif, somme(parType, autre.parType),
+                    somme(approuvees, autre.approuvees), somme(refusees, autre.refusees), conflits + autre.conflits);
         }
     }
 }

@@ -27,7 +27,12 @@ public record StatistiquesDto(
             int demandesApprouvees,
             int demandesRefusees,
             Double tauxAcceptation,
-            int conflitsDetectes) {
+            int conflitsDetectes,
+            Map<String, Decisions> decisionsParType) {
+    }
+
+    /** Demandes décidées d'un type (graphique « Demandes acceptées / refusées », filtre par type). */
+    public record Decisions(int approuvees, int refusees) {
     }
 
     public record EquipeStatistiques(Long equipeId, String equipeNom, Resume resume) {
