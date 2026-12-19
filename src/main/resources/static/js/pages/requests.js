@@ -1,5 +1,5 @@
 import {
-  MAX_PAID_CONSECUTIVE, NEEDS_PROOF, NOTICE_DAYS, ROLE_LABEL, SENSITIVE, TYPE_LABEL, addDays, canDecideRequest,
+  MAX_PAID_CONSECUTIVE, NEEDS_PROOF, NOTICE_DAYS, ROLE_LABEL, TYPE_LABEL, addDays, canDecideRequest,
   coverageIssues, dow, fmt, fmtLong, fmtRange, isWorking, members, monthDays, monthLabel, suggestAlternatives,
   teamOf, todayStr, userOf, validateEntry, workingDays,
 } from '../core.js'
@@ -7,13 +7,15 @@ import { store } from '../store.js'
 import {
   alertBox, avatar, badge, button, card, esc, field, icon, input, option, pageHeader, select, showModal, toast,
 } from '../ui.js'
-import { canSeeMotive, openRequestDetail, requestsTable, typeLabel } from '../common.js'
+import { API_TYPE, ecrire, lireBdd, recharger } from '../bdd.js'
+import { isMasked, openRequestDetail, requestsTable, typeLabel } from '../common.js'
 
 const calendarState = { ym: '2027-07', teamId: '', showPending: true }
 const approvalsState = { tab: 'todo', employee: '', type: '', from: '', to: '' }
 
 export function newRequestPage() {
-  const { db, me } = store
+  const { db, me, attente } = lireBdd()
+  if (!db) return { html: attente }
   const isHr = me.role === 'hr'
   const employees = db.users.filter((user) => user.role !== 'hr')
   const employeeControl = isHr ? field('Employé', select(employees.map((user) => option(user.id, user.name)).join(''), 'name="userId"')) : `<input type="hidden" name="userId" value="${me.id}">`
@@ -64,42 +66,37 @@ export function newRequestPage() {
       form.addEventListener('input', update)
       form.addEventListener('change', update)
       proof.addEventListener('change', () => { proofRef.disabled = !proof.checked; if (!proof.checked) proofRef.value = '' })
-      form.addEventListener('submit', (event) => {
+      form.addEventListener('submit', async (event) => {
         event.preventDefault()
         const params = { userId: form.elements.userId.value, type: type.value, start: start.value, end: end.value || start.value, proof: proof.checked, proofRef: proofRef.value, historical: historical?.checked || false }
-        // Envoi asynchrone à l'API Spring Boot (DemandeController)
-        const typeMap = {
-          paid: 'CONGE_PAYE',
-          unpaid: 'CONGE_SANS_SOLDE',
-          sick: 'MALADIE',
-          birth: 'CONGE_NAISSANCE',
-          death: 'CONGE_DECES'
-        }
-        try {
-          fetch('/api/demandes', {
+        const errors = params.historical
+          ? ["La saisie historique approuvée n'est pas encore enregistrée par le serveur."]
+          : validateEntry(db, params)
+        if (!errors.length) {
+          const submit = root.querySelector('#submit-request')
+          submit.disabled = true
+          const erreur = await ecrire('/api/demandes', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              employe: { id: parseInt(params.userId) || 1 },
-              type: typeMap[params.type] || 'CONGE_PAYE',
+              employe: { id: Number(params.userId) },
+              type: API_TYPE[params.type],
               dateDebut: params.start,
               dateFin: params.end,
-              justificatifFourni: !!params.proof,
-              referenceJustificatif: params.proofRef || '',
-              motif: 'Demande saisie via formulaire web'
-            })
-          }).catch((err) => console.log('Info backend API:', err))
-        } catch (e) {
-          console.warn('Backend non disponible:', e)
+              justificatifFourni: params.proof,
+              referenceJustificatif: params.proofRef,
+              motif: 'Demande saisie via formulaire web',
+            }),
+          })
+          submit.disabled = false
+          if (erreur) errors.push(erreur)
         }
-
-        const result = store.submit(params)
-        if (result.ok) {
-          toast({ tone: 'ok', title: params.historical ? 'Absence enregistrée' : 'Demande envoyée', text: params.historical ? '' : 'Le valideur autorisé a été notifié par e-mail.' })
-          location.hash = isHr ? '/approvals' : '/mine'
+        if (!errors.length) {
+          toast({ tone: 'ok', title: 'Demande envoyée', text: 'Elle est enregistrée en base, en attente de validation.' })
+          location.hash = isHr ? '/calendar' : '/mine'
         } else {
-          root.querySelector('#request-errors').innerHTML = alertBox(`<ul class="list-disc pl-5">${result.errors.map((error) => `<li>${esc(error)}</li>`).join('')}</ul>`, 'red', 'Demande refusée à la saisie')
-          toast({ tone: 'err', title: 'Demande refusée', text: result.errors[0] })
+          root.querySelector('#request-errors').innerHTML = alertBox(`<ul class="list-disc pl-5">${errors.map((error) => `<li>${esc(error)}</li>`).join('')}</ul>`, 'red', 'Demande refusée à la saisie')
+          toast({ tone: 'err', title: 'Demande refusée', text: errors[0] })
         }
       })
       update()
@@ -108,7 +105,8 @@ export function newRequestPage() {
 }
 
 export function myRequestsPage() {
-  const { db, me } = store
+  const { db, me, attente } = lireBdd()
+  if (!db) return { html: attente }
   const renderRows = (root) => {
     const status = root.querySelector('[name=status]').value
     const type = root.querySelector('[name=type]').value
@@ -117,16 +115,16 @@ export function myRequestsPage() {
     const actions = (request) => request.status === 'pending'
       ? button('Annuler', { variant: 'danger', size: 'sm', attrs: `data-cancel="${request.id}"` })
       : ''
-    root.querySelector('#my-requests-table').innerHTML = requestsTable(list, { showUser: false, actions })
+    root.querySelector('#my-requests-table').innerHTML = requestsTable(list, { showUser: false, actions, source: { db, me } })
     root.querySelectorAll('[data-cancel]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
+      btn.addEventListener('click', async (e) => {
         e.stopPropagation()
         const id = btn.dataset.cancel
         if (confirm('Voulez-vous vraiment annuler cette demande ?')) {
-          store.cancel(id)
-          fetch(`/api/demandes/${id}/annuler`, { method: 'PATCH' }).catch(() => { })
+          const erreur = await ecrire(`/api/demandes/${id}/annuler`, { method: 'PATCH' })
+          if (erreur) { toast({ tone: 'err', title: 'Annulation impossible', text: erreur }); return }
           toast({ tone: 'ok', title: 'Demande annulée', text: 'Aucun impact sur votre solde.' })
-          renderRows(root)
+          recharger()
         }
       })
     })
@@ -293,8 +291,9 @@ function editRequest(id) {
 }
 
 export function calendarPage(personal = false) {
-  const { db, me } = store
-  if (!calendarState.teamId) calendarState.teamId = me.teamId || db.teams[0]?.id || ''
+  const { db, me, attente } = lireBdd()
+  if (!db) return { html: attente }
+  if (!teamOf(db, calendarState.teamId)) calendarState.teamId = me.teamId || db.teams[0]?.id || ''
   const team = teamOf(db, calendarState.teamId)
   if (!team) return { html: alertBox('Aucune équipe disponible.', 'blue') }
   const { first, last } = monthDays(calendarState.ym)
@@ -308,7 +307,7 @@ export function calendarPage(personal = false) {
   const eventStyle = (request, owner) => {
     if (request.status === 'pending') return 'border border-dashed border-amber-500 bg-amber-50 text-amber-900'
     if (request.status === 'rejected') return 'bg-rose-100 text-rose-800'
-    if (SENSITIVE.includes(request.type) && !canSeeMotive(me, request, owner)) return 'bg-slate-200 text-slate-700 font-medium'
+    if (isMasked(me, request, owner)) return 'bg-slate-200 text-slate-700 font-medium'
     if (request.type === 'sick') return 'bg-purple-600 text-white font-medium shadow-xs'
     if (request.type === 'birth') return 'bg-sky-600 text-white font-medium shadow-xs'
     if (request.type === 'death') return 'bg-amber-700 text-white font-medium shadow-xs'
@@ -327,24 +326,28 @@ export function calendarPage(personal = false) {
       root.querySelectorAll('[data-month-shift]').forEach((node) => node.addEventListener('click', () => { const [year, month] = calendarState.ym.split('-').map(Number); calendarState.ym = new Date(Date.UTC(year, month - 1 + Number(node.dataset.monthShift), 1)).toISOString().slice(0, 7); window.dispatchEvent(new Event('app:render')) }))
       root.querySelector('[name=calendarTeam]')?.addEventListener('change', (event) => { calendarState.teamId = event.target.value; window.dispatchEvent(new Event('app:render')) })
       root.querySelector('[name=showPending]')?.addEventListener('change', (event) => { calendarState.showPending = event.target.checked; window.dispatchEvent(new Event('app:render')) })
-      root.querySelector('[data-export-ics]').addEventListener('click', () => exportIcs(personal))
-      root.querySelectorAll('[data-calendar-day]').forEach((node) => node.addEventListener('click', (event) => { if (event.target.closest('[data-request-detail]')) return; openDay(node.dataset.calendarDay, reqsOn(node.dataset.calendarDay), team) }))
+      root.querySelector('[data-export-ics]').addEventListener('click', () => exportIcs(personal, db, me))
+      root.querySelectorAll('[data-calendar-day]').forEach((node) => node.addEventListener('click', (event) => { if (event.target.closest('[data-request-detail]')) return; openDay(node.dataset.calendarDay, reqsOn(node.dataset.calendarDay), team, db, me) }))
     },
   }
 }
 
-function exportIcs(personal) {
-  const { db, me } = store
-  const list = db.reqs.filter((request) => request.status === 'approved' && (personal ? request.userId === me.id : userOf(db, request.userId)?.teamId === calendarState.teamId))
+function exportIcs(personal, db, me) {
+  const link = document.createElement('a')
+  if (!personal) { // même fichier que /fullcalendar, généré par le serveur
+    link.href = `/api/calendar/export.ics?teamId=${calendarState.teamId}`; link.download = 'absences.ics'; link.click()
+    return
+  }
+  const list = db.reqs.filter((request) => request.status === 'approved' && request.userId === me.id)
   const clean = (value) => value.replace(/[-:]/g, '')
   const events = list.map((request) => { const owner = userOf(db, request.userId); const sensitive = NEEDS_PROOF.includes(request.type); return `BEGIN:VEVENT\r\nUID:${request.id}@presence\r\nDTSTART;VALUE=DATE:${clean(request.start)}\r\nDTEND;VALUE=DATE:${clean(addDays(request.end, 1))}\r\nSUMMARY:${owner?.name} — ${sensitive ? 'Absent' : TYPE_LABEL[request.type]}\r\nEND:VEVENT` }).join('\r\n')
   const blob = new Blob([`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Presence//FR\r\n${events}\r\nEND:VCALENDAR`], { type: 'text/calendar' })
-  const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `absences-${calendarState.ym}.ics`; link.click(); URL.revokeObjectURL(link.href)
+  link.href = URL.createObjectURL(blob); link.download = `absences-${calendarState.ym}.ics`; link.click(); URL.revokeObjectURL(link.href)
 }
 
-function openDay(day, requests, team) {
-  const holiday = store.db.holidays.find((item) => item.date === day)
-  showModal({ title: fmtLong(day), body: `${holiday ? alertBox('Jour férié, non décompté.', 'blue', holiday.label) : ''}<ul class="mt-3 divide-y divide-line text-sm">${members(store.db, team.id).map((user) => { const request = requests.find((item) => item.userId === user.id); return `<li class="flex items-center justify-between py-2"><span class="flex items-center gap-2">${avatar(user.name, 24)}${esc(user.name)}</span>${request ? badge(`${esc(typeLabel(store.me, request, user))}${request.status === 'pending' ? ' (attente)' : ''}`, request.status === 'approved' ? 'green' : 'amber') : badge('Présent')}</li>` }).join('')}</ul>` })
+function openDay(day, requests, team, db, me) {
+  const holiday = db.holidays.find((item) => item.date === day)
+  showModal({ title: fmtLong(day), body: `${holiday ? alertBox('Jour férié, non décompté.', 'blue', holiday.label) : ''}<ul class="mt-3 divide-y divide-line text-sm">${members(db, team.id).map((user) => { const request = requests.find((item) => item.userId === user.id); return `<li class="flex items-center justify-between py-2"><span class="flex items-center gap-2">${avatar(user.name, 24)}${esc(user.name)}</span>${request ? badge(`${esc(typeLabel(me, request, user))}${request.status === 'pending' ? ' (attente)' : ''}`, request.status === 'approved' ? 'green' : 'amber') : badge('Présent')}</li>` }).join('')}</ul>` })
 }
 
 export { openRequestDetail }
