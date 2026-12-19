@@ -1,0 +1,904 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- Encodage, langue, polices ----------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}      % fournit la police machine à écrire
+\usepackage{mathptmx}     % texte en Times (équivalent Times New Roman)
+\usepackage[french]{babel}
+
+% ---------- Mise en page ----------
+\usepackage[top=2.3cm,bottom=2.2cm,left=2.5cm,right=2.5cm,headheight=14pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.05}
+\emergencystretch=3em
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{enumitem}
+\setlist{itemsep=1pt, topsep=2pt, parsep=0pt}
+\setlist[itemize,2]{label=$\circ$}
+
+% ---------- Tableaux, couleurs, liens ----------
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage[table]{xcolor}
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{shapes.multipart, positioning, arrows.meta, calc}
+\usepackage{titlesec}
+\usepackage[colorlinks=true, linkcolor=blue!50!black, urlcolor=blue!50!black]{hyperref}
+
+\definecolor{principal}{RGB}{31,78,121}
+\definecolor{clair}{RGB}{234,241,248}
+\definecolor{ok}{RGB}{34,139,34}
+\definecolor{attente}{RGB}{200,120,0}
+\definecolor{codevert}{RGB}{0,115,65}
+
+% ---------- Titres ----------
+\titleformat{\section}{\Large\bfseries\color{principal}}{\thesection}{0.8em}{}[\titlerule]
+\titleformat{\subsection}{\large\bfseries\color{principal}}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{10pt plus 2pt}{6pt}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt}{3pt}
+\titlespacing*{\subsubsection}{0pt}{6pt plus 2pt}{2pt}
+
+% ---------- En-têtes / pieds de page ----------
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Livrable : Sprints 1 à 6}
+\rhead{\small Binôme B}
+\cfoot{\small Page \thepage\ / \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ---------- Macros ----------
+\DeclareRobustCommand{\texttt}[1]{\textcolor{codevert}{{\ttfamily #1}}}
+\newcommand{\labelcle}[1]{\textbf{\textcolor{principal}{#1}}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\statut}[1]{\textbf{\textcolor{ok}{#1}}}
+\newcommand{\fait}{\textcolor{ok}{\textbf{\checkmark}}}
+\newcommand{\afaire}{\textcolor{attente}{\textbf{\ldots}}}
+% Environnement centré compact pour les tableaux
+\newenvironment{tabcenter}{\par\vspace{3pt}\begingroup\centering}{\par\endgroup\vspace{3pt}}
+\setlength{\abovecaptionskip}{4pt}
+
+\begin{document}
+
+% =====================================================
+% PAGE DE GARDE
+% =====================================================
+\begin{titlepage}
+  \centering
+  \vspace*{2cm}
+  {\Huge\bfseries\color{principal} Rapport d'avancement\par}
+  \vspace{0.6cm}
+  {\LARGE Sprints 1 à 6\par}
+  \vspace{1cm}
+  {\large Application de gestion des absences\par}
+  \vspace{2.5cm}
+
+  \begin{tabular}{rl}
+    \textbf{Équipe :}            & Binôme B \\[4pt]
+    \textbf{Périmètre :}         & Demandes et règles de gestion \\[4pt]
+    \textbf{Membres du binôme :} & Farah Trabelsi \& Sayma Chorfene \\[4pt]
+    \textbf{Branche Git :}       & \code{feature/\allowbreak{}binome-\allowbreak{}b-\allowbreak{}règles-\allowbreak{}de-\allowbreak{}gestion-\allowbreak{}et-\allowbreak{}conflits} \\[4pt]
+    \textbf{Classe :}            & 2 IDSD2 \\
+    \textbf{Date :}              & 30 novembre 2026 \\
+  \end{tabular}
+
+  \vfill
+  \rule{\textwidth}{0.4pt}\\[0.3cm]
+  {\large Livrable des sprints 1 à 6}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% =====================================================
+% 1. SYNTHÈSE
+% =====================================================
+\section{Synthèse globale de l'avancement}
+
+Ce document présente le bilan des sprints réalisés par le binôme~B.
+Les sprints~1 à~4 sont terminés ; les sprints~5 et~6 seront renseignés à leur clôture.
+
+\noindent\textbf{Organisation des rôles au sein du binôme B :}
+Afin d'assurer une maîtrise complète de l'architecture logicielle et d'équilibrer les charges de travail, les rôles de membre M3 et M4 ont alterné selon les sprints :
+\begin{itemize}
+  \item \textbf{Sprint 2 :} Farah Trabelsi (membre M3) et Sayma Chorfene (membre M4).
+  \item \textbf{Sprint 3 :} Sayma Chorfene (membre M3) et Farah Trabelsi (membre M4).
+  \item \textbf{Sprint 4 :} Sayma Chorfene (membre M3) et Farah Trabelsi (membre M4).
+\end{itemize}
+
+\begin{tabcenter}
+\rowcolors{2}{clair}{white}
+\begin{tabular}{l p{8.5cm} c}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{Sprint}} &
+  \textcolor{white}{\textbf{Thématique}} &
+  \textcolor{white}{\textbf{Statut}} \\
+  \midrule
+  Sprint 1 & Outils, modélisation et règles de gestion & \fait\ Terminé \\
+  Sprint 2 & Entités, calcul des jours ouvrés et tests & \fait\ Terminé \\
+  Sprint 3 & Règles de gestion métier, solde de congés et approbation & \fait\ Terminé \\
+  Sprint 4 & Conflits d'absence, intégrité hiérarchique et arbitrage managérial & \fait\ Terminé \\
+  Sprint 5 & % À COMPLÉTER : thématique du sprint 5
+             & \afaire \\
+  Sprint 6 & % À COMPLÉTER : thématique du sprint 6
+             & \afaire \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+
+% =====================================================
+% 2. SPRINT 1
+% =====================================================
+\section{Bilan détaillé du Sprint 1}
+
+Le Sprint~1 a permis de poser les bases relationnelles et documentaires
+indispensables au projet.
+
+\subsection{Configuration de l'environnement et base MySQL}
+
+\begin{itemize}
+  \item Création de la base MySQL \code{absences} et configuration de la connexion.
+  \item Rédaction du script de création des tables dans \code{sql/\allowbreak{}schema.\allowbreak{}sql}.
+\end{itemize}
+
+\subsection{Formalisation des règles de gestion (tâches M3 et M4)}
+
+\par\noindent\begin{minipage}{\linewidth}
+Le document de référence \code{docs/\allowbreak{}regles-\allowbreak{}de-\allowbreak{}gestion.\allowbreak{}md} a été rédigé.
+Il définit de manière exhaustive les \textbf{11 règles de gestion} suivantes :
+
+\begin{tabcenter}
+\rowcolors{2}{clair}{white}
+\begin{tabular}{c p{12.5cm}}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{N°}} & \textcolor{white}{\textbf{Règle}} \\
+  \midrule
+  R1  & Décompte des seuls jours ouvrés (lundi au vendredi, hors jours fériés tunisiens). \\
+  R2  & Délai de prévenance de 7 jours minimum pour un congé payé. \\
+  R3  & Déclaration sans délai pour maladie, naissance et décès. \\
+  R4  & Justificatif obligatoire pour maladie, naissance et décès (case cochée et référence). \\
+  R5  & Confidentialité stricte des justificatifs et motifs (réservés au Manager et aux RH). \\
+  R6  & Décompte du solde uniquement pour les congés payés approuvés. \\
+  R7  & Rétablissement automatique du solde en cas d'annulation. \\
+  R8  & Règle optionnelle : durée maximale consécutive de 15 jours ouvrés. \\
+  R9  & Non-chevauchement des absences pour un même collaborateur. \\
+  R10 & Respect de l'effectif minimal par équipe, avec alerte sur les jours critiques. \\
+  R11 & Validation hiérarchique : un manager ne valide pas sa propre demande (déléguée aux RH). \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+\end{minipage}\par
+
+\subsection{Dictionnaire des données et modélisation relationnelle}
+
+Le fichier \code{docs/\allowbreak{}schema-\allowbreak{}base-\allowbreak{}de-\allowbreak{}donnees.\allowbreak{}md} formalise le modèle relationnel de la
+base \code{absences}. Il repose sur quatre tables : \code{equipe}, \code{employe},
+\code{jour\_\allowbreak{}ferie} et \code{demande}.
+
+\subsubsection{Modèle entité-association}
+
+Une \textbf{équipe} compte plusieurs \textbf{employés} (un employé appartient à
+exactement une équipe), et un \textbf{employé} dépose zéro ou plusieurs
+\textbf{demandes} (chaque demande est déposée par un seul employé). La table
+\code{jour\_\allowbreak{}ferie} est autonome et sert de référence au calcul des jours ouvrés.
+Dans le diagramme, \textbf{PK} désigne la clé primaire, \textbf{FK} la clé étrangère
+et \textbf{UK} une contrainte d'unicité.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  entite/.style={rectangle split, rectangle split parts=2, draw=principal, line width=0.8pt,
+    rounded corners=2pt, fill=white, text width=6.2cm, align=left, font=\scriptsize,
+    rectangle split part fill={clair, white}, inner sep=4pt},
+  rel/.style={draw=principal, line width=0.9pt},
+  card/.style={font=\footnotesize\bfseries, text=principal, fill=white, inner sep=1.5pt},
+  lien/.style={font=\scriptsize\itshape, text=black}
+]
+  \node[entite, anchor=north west] (equipe) {\textbf{\color{principal}EQUIPE}
+    \nodepart{second}
+    \begin{tabular}{@{}l@{\hspace{5pt}}l@{\hspace{5pt}}l@{}}
+\textit{\textcolor{gray}{bigint}} & \texttt{\textbf{id}} & \textbf{\textcolor{principal}{PK}} \\
+\textit{\textcolor{gray}{varchar}} & \texttt{nom} & \textbf{\textcolor{principal}{UK}} \\
+\textit{\textcolor{gray}{int}} & \texttt{effectif\_\allowbreak{}minimal} &  \\
+    \end{tabular}};
+  \node[entite, anchor=north west, right=2.4cm of equipe.north east] (employe) {\textbf{\color{principal}EMPLOYE}
+    \nodepart{second}
+    \begin{tabular}{@{}l@{\hspace{5pt}}l@{\hspace{5pt}}l@{}}
+\textit{\textcolor{gray}{bigint}} & \texttt{\textbf{id}} & \textbf{\textcolor{principal}{PK}} \\
+\textit{\textcolor{gray}{varchar}} & \texttt{matricule} & \textbf{\textcolor{principal}{UK}} \\
+\textit{\textcolor{gray}{varchar}} & \texttt{nom} &  \\
+\textit{\textcolor{gray}{varchar}} & \texttt{prenom} &  \\
+\textit{\textcolor{gray}{varchar}} & \texttt{email} & \textbf{\textcolor{principal}{UK}} \\
+\textit{\textcolor{gray}{date}} & \texttt{date\_\allowbreak{}embauche} &  \\
+\textit{\textcolor{gray}{decimal}} & \texttt{solde\_\allowbreak{}conge} &  \\
+\textit{\textcolor{gray}{boolean}} & \texttt{actif} &  \\
+\textit{\textcolor{gray}{bigint}} & \texttt{equipe\_\allowbreak{}id} & \textbf{\textcolor{principal}{FK}} \\
+    \end{tabular}};
+  \node[entite, below=0.8cm of equipe.south west, anchor=north west] (ferie) {\textbf{\color{principal}JOUR\_FERIE}
+    \nodepart{second}
+    \begin{tabular}{@{}l@{\hspace{5pt}}l@{\hspace{5pt}}l@{}}
+\textit{\textcolor{gray}{bigint}} & \texttt{\textbf{id}} & \textbf{\textcolor{principal}{PK}} \\
+\textit{\textcolor{gray}{date}} & \texttt{date} & \textbf{\textcolor{principal}{UK}} \\
+\textit{\textcolor{gray}{varchar}} & \texttt{libelle} &  \\
+    \end{tabular}};
+  \node[entite, below=0.9cm of employe.south west, anchor=north west] (demande) {\textbf{\color{principal}DEMANDE}
+    \nodepart{second}
+    \begin{tabular}{@{}l@{\hspace{5pt}}l@{\hspace{5pt}}l@{}}
+\textit{\textcolor{gray}{bigint}} & \texttt{\textbf{id}} & \textbf{\textcolor{principal}{PK}} \\
+\textit{\textcolor{gray}{varchar}} & \texttt{reference} & \textbf{\textcolor{principal}{UK}} \\
+\textit{\textcolor{gray}{bigint}} & \texttt{employe\_\allowbreak{}id} & \textbf{\textcolor{principal}{FK}} \\
+\textit{\textcolor{gray}{varchar}} & \texttt{type\_\allowbreak{}absence} &  \\
+\textit{\textcolor{gray}{date}} & \texttt{date\_\allowbreak{}debut} &  \\
+\textit{\textcolor{gray}{date}} & \texttt{date\_\allowbreak{}fin} &  \\
+\textit{\textcolor{gray}{decimal}} & \texttt{duree} &  \\
+\textit{\textcolor{gray}{varchar}} & \texttt{statut} &  \\
+\textit{\textcolor{gray}{boolean}} & \texttt{justificatif\_\allowbreak{}fourni} &  \\
+\textit{\textcolor{gray}{varchar}} & \texttt{reference\_\allowbreak{}justificatif} &  \\
+\textit{\textcolor{gray}{text}} & \texttt{motif} &  \\
+\textit{\textcolor{gray}{datetime}} & \texttt{date\_\allowbreak{}creation} &  \\
+\textit{\textcolor{gray}{datetime}} & \texttt{date\_\allowbreak{}decision} &  \\
+\textit{\textcolor{gray}{text}} & \texttt{commentaire\_\allowbreak{}decision} &  \\
+    \end{tabular}};
+
+  % Associations
+  \draw[rel] (equipe.east) -- (equipe.east -| employe.west)
+       node[card, pos=0.1, above]{1} node[card, pos=0.9, above]{0..N}
+       node[lien, midway, below]{appartient à};
+  \draw[rel] (employe.south) -- node[right, lien]{dépose} (demande.north)
+       node[card, pos=0.15, left]{1} node[card, pos=0.85, left]{0..N};
+  % Table de référence
+  \node[font=\scriptsize\itshape, text width=5.6cm, align=left, below=3pt of ferie.south west, anchor=north west]
+       {Table de référence, sans clé étrangère : consultée par \texttt{JourOuvreService} pour exclure les jours fériés du décompte.};
+\end{tikzpicture}
+\caption{Diagramme entité-association de la base \texttt{absences}}
+\label{fig:mcd}
+\end{figure}
+
+\subsubsection*{Cardinalités}
+
+\begin{tabcenter}
+\small
+\rowcolors{2}{clair}{white}
+\begin{tabular}{l c l}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{Association}} & \textcolor{white}{\textbf{Cardinalité}} & \textcolor{white}{\textbf{Clé étrangère}} \\
+  \midrule
+  \code{equipe} et \code{employe} & 1 : 0..N & \code{employe.\allowbreak{}equipe\_\allowbreak{}id} \\
+  \code{employe} et \code{demande} & 1 : 0..N & \code{demande.\allowbreak{}employe\_\allowbreak{}id} \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+
+\subsubsection{Dictionnaire des données}
+
+\par\noindent\begin{minipage}{\linewidth}
+\textbf{Table 1 : \texttt{equipe}} : \\
+Regroupe les équipes de l'entreprise (ex. Support, Développement). Chaque équipe définit un effectif minimal de présence.
+
+\begin{tabcenter}
+\scriptsize
+\rowcolors{2}{clair}{white}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{3.9cm}}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{Colonne}} & \textcolor{white}{\textbf{Type SQL}} & \textcolor{white}{\textbf{Java}} &
+  \textcolor{white}{\textbf{Contraintes}} & \textcolor{white}{\textbf{Description}} \\
+  \midrule
+  \texttt{id} & \texttt{BIGINT} & \texttt{Long} & PK, AUTO\_INCREMENT & Identifiant technique unique de l'équipe. \\
+  \texttt{nom} & \texttt{VARCHAR(\allowbreak{}100)} & \texttt{String} & NOT NULL, UNIQUE & Nom de l'équipe (ex. « Support »). \\
+  \texttt{effectif\_\allowbreak{}minimal} & \texttt{INT} & \texttt{Integer} & NOT NULL, CHECK ($\geq$ 0) & Nombre minimum de collaborateurs présents chaque jour ouvré. \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+\end{minipage}\par
+
+\par\noindent\begin{minipage}{\linewidth}
+\textbf{Table 2 : \texttt{employe}} :\\
+Stocke les collaborateurs de l'entreprise.
+
+\begin{tabcenter}
+\scriptsize
+\rowcolors{2}{clair}{white}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{3.9cm}}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{Colonne}} & \textcolor{white}{\textbf{Type SQL}} & \textcolor{white}{\textbf{Java}} &
+  \textcolor{white}{\textbf{Contraintes}} & \textcolor{white}{\textbf{Description}} \\
+  \midrule
+  \texttt{id} & \texttt{BIGINT} & \texttt{Long} & PK, AUTO\_INCREMENT & Identifiant technique unique de l'employé. \\
+  \texttt{matricule} & \texttt{VARCHAR(\allowbreak{}30)} & \texttt{String} & NOT NULL, UNIQUE & Code matricule unique (ex. « EMP-001 »). \\
+  \texttt{nom} & \texttt{VARCHAR(\allowbreak{}100)} & \texttt{String} & NOT NULL & Nom de famille. \\
+  \texttt{prenom} & \texttt{VARCHAR(\allowbreak{}100)} & \texttt{String} & NOT NULL & Prénom. \\
+  \texttt{email} & \texttt{VARCHAR(\allowbreak{}150)} & \texttt{String} & NOT NULL, UNIQUE & Adresse e-mail professionnelle, utilisée aussi pour les notifications. \\
+  \texttt{date\_\allowbreak{}embauche} & \texttt{DATE} & \texttt{LocalDate} & NOT NULL & Date de recrutement, base du calcul de l'ancienneté. \\
+  \texttt{solde\_\allowbreak{}conge} & \texttt{DECIMAL(\allowbreak{}5,\allowbreak{}2)} & \texttt{BigDecimal} & NOT NULL, DEFAULT 0.00, CHECK ($\geq$ 0) & Solde de congés payés en jours ; seuls les congés payés approuvés le décomptent. \\
+  \texttt{actif} & \texttt{BOOLEAN} & \texttt{Boolean} & NOT NULL, DEFAULT TRUE & Indique si le collaborateur fait toujours partie des effectifs. \\
+  \texttt{equipe\_\allowbreak{}id} & \texttt{BIGINT} & \texttt{Equipe} & NOT NULL, FK vers equipe(id) & Équipe d'appartenance de l'employé. \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+\end{minipage}\par
+
+\par\noindent\begin{minipage}{\linewidth}
+\textbf{Table 3 : \texttt{jour\_\allowbreak{}ferie}} : \\
+Enregistre les jours fériés tunisiens : fêtes civiles fixes et fêtes religieuses lunaires saisies chaque année par les RH.
+
+\begin{tabcenter}
+\scriptsize
+\rowcolors{2}{clair}{white}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{3.9cm}}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{Colonne}} & \textcolor{white}{\textbf{Type SQL}} & \textcolor{white}{\textbf{Java}} &
+  \textcolor{white}{\textbf{Contraintes}} & \textcolor{white}{\textbf{Description}} \\
+  \midrule
+  \texttt{id} & \texttt{BIGINT} & \texttt{Long} & PK, AUTO\_INCREMENT & Identifiant technique unique. \\
+  \texttt{date} & \texttt{DATE} & \texttt{LocalDate} & NOT NULL, UNIQUE & Date exacte du jour férié (ex. 2027-08-13). \\
+  \texttt{libelle} & \texttt{VARCHAR(\allowbreak{}100)} & \texttt{String} & NOT NULL & Désignation (ex. « Fête de la Femme »). \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+\end{minipage}\par
+
+\par\noindent\begin{minipage}{\linewidth}
+\textbf{Table 4 : \texttt{demande}} : \\
+Cœur de métier du binôme B : stocke toutes les demandes d'absence et de congé déposées par les employés.
+
+\begin{tabcenter}
+\scriptsize
+\rowcolors{2}{clair}{white}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{3.9cm}}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{Colonne}} & \textcolor{white}{\textbf{Type SQL}} & \textcolor{white}{\textbf{Java}} &
+  \textcolor{white}{\textbf{Contraintes}} & \textcolor{white}{\textbf{Description}} \\
+  \midrule
+  \texttt{id} & \texttt{BIGINT} & \texttt{Long} & PK, AUTO\_INCREMENT & Clé primaire technique, utilisée pour les jointures. \\
+  \texttt{reference} & \texttt{VARCHAR(\allowbreak{}30)} & \texttt{String} & NOT NULL, UNIQUE & Référence métier lisible (ex. « DEM-2027-001 »). \\
+  \texttt{employe\_\allowbreak{}id} & \texttt{BIGINT} & \texttt{Employe} & NOT NULL, FK vers employe(id) & Employé qui a déposé la demande. \\
+  \texttt{type\_\allowbreak{}absence} & \texttt{VARCHAR(\allowbreak{}30)} & \texttt{TypeAbsence (\allowbreak{}enum)} & NOT NULL & CONGE\_PAYE, CONGE\_SANS\_SOLDE, MALADIE, CONGE\_NAISSANCE ou CONGE\_DECES. \\
+  \texttt{date\_\allowbreak{}debut} & \texttt{DATE} & \texttt{LocalDate} & NOT NULL & Premier jour d'absence (inclus). \\
+  \texttt{date\_\allowbreak{}fin} & \texttt{DATE} & \texttt{LocalDate} & NOT NULL, CHECK (date\_fin $\geq$ date\_debut) & Dernier jour d'absence (inclus). \\
+  \texttt{duree} & \texttt{DECIMAL(\allowbreak{}5,\allowbreak{}2)} & \texttt{BigDecimal} & NOT NULL, CHECK (duree $>$ 0) & Nombre de jours ouvrés (hors week-ends et jours fériés tunisiens). \\
+  \texttt{statut} & \texttt{VARCHAR(\allowbreak{}20)} & \texttt{StatutDemande (\allowbreak{}enum)} & NOT NULL, DEFAULT 'EN\_ATTENTE' & EN\_ATTENTE, APPROUVEE, REFUSEE ou ANNULEE. \\
+  \texttt{justificatif\_\allowbreak{}fourni} & \texttt{BOOLEAN} & \texttt{Boolean} & NOT NULL, DEFAULT FALSE & Case à cocher ; obligatoire à TRUE pour maladie, naissance et décès. \\
+  \texttt{reference\_\allowbreak{}justificatif} & \texttt{VARCHAR(\allowbreak{}255)} & \texttt{String} & NULL & Référence du justificatif. Strictement confidentielle (Manager et RH uniquement). \\
+  \texttt{motif} & \texttt{TEXT} & \texttt{String} & NULL & Raison optionnelle donnée par l'employé. \\
+  \texttt{date\_\allowbreak{}creation} & \texttt{DATETIME} & \texttt{LocalDateTime} & NOT NULL, DEFAULT CURRENT\_TIMESTAMP & Date de soumission ; sert au traitement par ordre d'arrivée. \\
+  \texttt{date\_\allowbreak{}decision} & \texttt{DATETIME} & \texttt{LocalDateTime} & NULL & Date de validation ou de refus par le manager ou les RH. \\
+  \texttt{commentaire\_\allowbreak{}decision} & \texttt{TEXT} & \texttt{String} & NULL & Motif du refus ou note du manager. \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+\end{minipage}\par
+
+
+% =====================================================
+% 3. SPRINT 2
+% =====================================================
+\section{Bilan détaillé du Sprint 2}
+
+\subsection{Réalisations du membre M3 (Farah Trabelsi)}
+Le membre M3 avait la responsabilité du calcul des jours ouvrés et de la préparation
+des données de test. L'ensemble de ses livrables ont été développés, testés et
+validés : le service \code{JourOuvreService}, ses 8 tests unitaires JUnit~5 et les
+scripts SQL du scénario~1 et de réinitialisation.
+\subsubsection{Service de calcul des jours ouvrés}
+Le service \code{JourOuvreService.\allowbreak{}java} implémente un algorithme qui parcourt les
+dates d'une période et exclut :
+\begin{itemize}
+  \item les week-ends (samedis et dimanches) ;
+  \item les jours fériés tunisiens stockés en base de données.
+\end{itemize}
+
+\par\noindent\begin{minipage}{\linewidth}
+\subsubsection{Suite de tests unitaires JUnit 5}
+
+La classe \code{JourOuvreServiceTest.\allowbreak{}java} regroupe \textbf{8 tests unitaires
+automatisés}, tous validés à 100\,\% (\code{BUILD SUCCESS}).
+
+\begin{tabcenter}
+\small
+\rowcolors{2}{clair}{white}
+\begin{tabular}{>{\raggedright\arraybackslash}p{7.3cm} >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{3.6cm}}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{Test}} &
+  \textcolor{white}{\textbf{Catégorie}} &
+  \textcolor{white}{\textbf{Résultat attendu}} \\
+  \midrule
+  \code{testLea\_\allowbreak{}Du9Au13Aout2027\_\allowbreak{}\allowbreak AvecFerie\_\allowbreak{}\allowbreak DevraitRetourner4Jours}
+    & Scénario 2 & 13 août férié : 4 jours \\
+  \code{testKarim\_\allowbreak{}Du6Au10Aout2027\_\allowbreak{}\allowbreak ExcluantWeekend\_\allowbreak{}\allowbreak DevraitRetourner3Jours}
+    & Scénario 2 & Week-end exclu : 3 jours \\
+  \code{testUnSeulJour\_\allowbreak{}Ouvre\_\allowbreak{}\allowbreak DevraitRetourner1Jour}
+    & Cas limite & 1 jour \\
+  \code{testUnSeulJour\_\allowbreak{}Weekend\_\allowbreak{}\allowbreak DevraitRetourner0Jour}
+    & Cas limite & Dimanche : 0 jour \\
+  \code{testDebutWeekend\_\allowbreak{}\allowbreak DuSamediAuMardi\_\allowbreak{}\allowbreak DevraitRetourner2Jours}
+    & Cas particulier & 2 jours \\
+  \code{testMoisACheval\_\allowbreak{}\allowbreak FinJuilletDebutAout\_\allowbreak{}\allowbreak DevraitRetourner4Jours}
+    & Cas particulier & 4 jours \\
+  \code{testDateFinAvantDateDebut\_\allowbreak{}\allowbreak DevraitLeverException}
+    & Robustesse & Exception levée \\
+  \code{testDatesNulles\_\allowbreak{}\allowbreak DevraitLeverException}
+    & Robustesse & Exception levée \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+\end{minipage}\par
+
+\subsubsection{Scripts SQL du Scénario~1 et de réinitialisation}
+
+\begin{itemize}
+  \item \code{sql/\allowbreak{}data-\allowbreak{}scenario1.\allowbreak{}sql} : insertion complète des données du scénario~1 :
+    \begin{itemize}
+      \item l'équipe Support (effectif minimal : 4) ;
+      \item les collaborateurs listés dans le tableau ci-dessous ;
+      \item les jours fériés 2027 ;
+      \item les congés passés de 2026.
+    \end{itemize}
+  \item \code{sql/\allowbreak{}reset.\allowbreak{}sql} : remise à zéro de la base et réinsertion de l'état
+        initial en 1~seconde.
+\end{itemize}
+
+\begin{tabcenter}
+\rowcolors{2}{clair}{white}
+\begin{tabular}{l l c c}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{Collaborateur}} &
+  \textcolor{white}{\textbf{Rôle}} &
+  \textcolor{white}{\textbf{Solde (jours)}} &
+  \textcolor{white}{\textbf{Ancienneté (ans)}} \\
+  \midrule
+  Omar   & RH      & N/D & N/D \\
+  Nadia  & Manager & 18 & 8 \\
+  Léa    & Collaborateur & 10 & 2 \\
+  Karim  & Collaborateur & 20 & 6 \\
+  Sonia  & Collaborateur & 12 & 3 \\
+  Paul   & Collaborateur & 5  & 1 \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+
+\subsection{Réalisations du membre M4 (Sayma Chorfene)}
+Le membre M4 avait la responsabilité de la couche d'exposition Web (API REST), de la configuration de sécurité Spring, de la résolution des dysfonctionnements du frontend dynamique et de l'interconnexion complète entre l'interface utilisateur et le backend.
+
+\subsubsection{Entité Demande, Enums et Couche d'accès aux données}
+\begin{itemize}
+    \item \labelcle{Modélisation de l'entité \texttt{Demande.\allowbreak{}java} :} Définition des annotations JPA (\texttt{@Entity}, \texttt{@Table(\allowbreak{}name="demande")}, \texttt{@Id}, \texttt{@GeneratedValue(\allowbreak{}strategy = GenerationType.\allowbreak{}IDENTITY)}).
+    \item \labelcle{Mappage relationnel :} Configuration de la relation \texttt{@ManyToOne} et \texttt{@JoinColumn(\allowbreak{}name="employe\_\allowbreak{}id")} reliant chaque demande à son employé demandeur.
+    \item \labelcle{Énumérations associées :} Définition de \texttt{StatutDemande} (\texttt{EN\_\allowbreak{}ATTENTE}, \texttt{APPROUVEE}, \texttt{REFUSEE}, \texttt{ANNULEE}) et \texttt{TypeAbsence} (\texttt{CONGE\_\allowbreak{}PAYE}, \texttt{MALADIE}, \texttt{CONGE\_\allowbreak{}NAISSANCE}, \texttt{CONGE\_\allowbreak{}DECES}) avec l'annotation \texttt{@Enumerated(\allowbreak{}EnumType.\allowbreak{}STRING)}.
+    \item \labelcle{Persistance :} Création de l'interface \texttt{DemandeRepository.\allowbreak{}java} étendant \texttt{JpaRepository<\allowbreak{}Demande,\allowbreak{} Long>} et implémentation du service initial \texttt{DemandeService.\allowbreak{}java}.
+\end{itemize}
+
+\subsubsection{Développement du contrôleur REST \texttt{DemandeController.\allowbreak{}java}}
+Conception et exposition de l'API REST sous le préfixe d'URL \texttt{/\allowbreak{}api/\allowbreak{}demandes} avec l'annotation \texttt{@CrossOrigin(\allowbreak{}origins = "*")} pour autoriser les requêtes cross-origin depuis l'application cliente :
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{|l|l|p{7.5cm}|}
+\hline
+\textbf{Méthode HTTP} & \textbf{Endpoint} & \textbf{Description \& Logique métier} \\
+\hline
+\texttt{GET} & \texttt{/\allowbreak{}calculer-\allowbreak{}duree} & Reçoit \texttt{debut} et \texttt{fin} (\texttt{@DateTimeFormat(\allowbreak{}iso = ISO.\allowbreak{}DATE)}), délègue à \texttt{JourOuvreService} et renvoie le nombre exact de jours ouvrés en temps réel. \\
+\hline
+\texttt{POST} & \texttt{/\allowbreak{}} & Reçoit le corps JSON (\texttt{@RequestBody Demande}), génère automatiquement une référence unique (\texttt{"DEM-\allowbreak{}" + UUID.\allowbreak{}randomUUID(\allowbreak{})}) si non fournie, calcule la durée en jours ouvrés si nécessaire et persiste via \texttt{demandeService.\allowbreak{}ajouterDemande(\allowbreak{})}. \\
+\hline
+\texttt{GET} & \texttt{/\allowbreak{}} & Renvoie la liste globale de toutes les demandes (\texttt{ResponseEntity.\allowbreak{}ok(\allowbreak{}demandeService.\allowbreak{}getAllDemandes(\allowbreak{}))}). \\
+\hline
+\texttt{GET} & \texttt{/\allowbreak{}\{id\}} & Renvoie le détail de la demande ciblée par son identifiant technique (\texttt{@PathVariable Long id}). \\
+\hline
+\end{tabular}
+\caption{Endpoints REST développés par M4 dans DemandeController}
+\end{table}
+
+\subsubsection{Configuration d'infrastructure Spring : Sécurité et Web MVC}
+Pour permettre au client Web d'interagir sans restriction avec les endpoints REST et de servir les pages statiques :
+\begin{itemize}
+    \item \labelcle{Sécurisation et levée des blocages (\texttt{SecurityConfig.\allowbreak{}java}) :} Création de la configuration Spring Security avec un bean \texttt{SecurityFilterChain}. Désactivation explicite de la protection CSRF (\texttt{csrf.\allowbreak{}disable(\allowbreak{})}), indispensable pour autoriser les requêtes asynchrones \texttt{POST} envoyées par l'API \texttt{fetch} de JavaScript, et ouverture de l'accès public (\texttt{permitAll(\allowbreak{})}).
+    \item \labelcle{Routage des ressources (\texttt{WebMvcConfig.\allowbreak{}java}) :} Implémentation de \texttt{WebMvcConfigurer} pour mapper le chemin d'URL \texttt{/\allowbreak{}pages/\allowbreak{}**} vers le dossier de templates internes \texttt{classpath:/\allowbreak{}templates/\allowbreak{}pages/\allowbreak{}}.
+\end{itemize}
+
+\subsubsection{Intégration du Front-end et résolution du bug critique des dropdowns}
+\begin{itemize}
+    \item \labelcle{Restructuration des ressources statiques :} Organisation des arborescences sous \texttt{src/\allowbreak{}main/\allowbreak{}resources/\allowbreak{}static/\allowbreak{}} (fichiers CSS \texttt{design.\allowbreak{}css}, \texttt{app.\allowbreak{}css} et scripts JavaScript modulaires).
+    \item \labelcle{Résolution du bug de navigation dans \texttt{app.\allowbreak{}js} :} Un dysfonctionnement bloquait l'utilisation des listes déroulantes (dropdowns) qui se refermaient immédiatement au clic. Après analyse du DOM, la cause a été identifiée : un écouteur global ciblait l'attribut \texttt{data-\allowbreak{}route} présent sur la balise \texttt{<body>}. La correction a consisté à restreindre le sélecteur d'événements aux éléments interactifs uniquement :
+    \begin{center}
+    \texttt{document.\allowbreak{}querySelectorAll(\allowbreak{}'button[data-\allowbreak{}route],\allowbreak{} a[data-\allowbreak{}route],\allowbreak{} [data-\allowbreak{}route]:not(\allowbreak{}body)')}
+    \end{center}
+    rétablissant un comportement stable pour l'ensemble des formulaires de saisie.
+\end{itemize}
+
+\subsubsection{Interconnexion dynamique Front-end / API Backend (\texttt{requests.\allowbreak{}js})}
+Raccordement des interactions utilisateur aux endpoints REST via l'API standard JavaScript \texttt{fetch} :
+\begin{itemize}
+    \item \labelcle{Calcul automatique asynchrone :} Dès que l'utilisateur sélectionne ses dates de début et de fin dans le formulaire, un événement \texttt{change} déclenche un appel asynchrone vers \texttt{GET /\allowbreak{}api/\allowbreak{}demandes/\allowbreak{}calculer-\allowbreak{}duree?debut=.\allowbreak{}.\allowbreak{}.\allowbreak{}\&fin=.\allowbreak{}.\allowbreak{}.\allowbreak{}}. Le champ « Durée » du formulaire est automatiquement mis à jour sans rechargement de page.
+    \item \labelcle{Soumission et gestion des retours :} À la validation du formulaire, les données sont sérialisées en JSON (\texttt{JSON.\allowbreak{}stringify}) et transmises en \texttt{POST /\allowbreak{}api/\allowbreak{}demandes}. En cas de violation de règle de gestion (HTTP 400), le message d'erreur renvoyé par le backend est capturé et affiché directement à l'écran.
+\end{itemize}
+
+% =====================================================
+% 4. SPRINT 3
+% =====================================================
+\section{Bilan détaillé du Sprint 3}
+
+\noindent\textbf{Domaine :} implémentation des règles de gestion métier et validation unitaire.
+
+Le Sprint~3 a sécurisé le processus de création et d'approbation des demandes de
+congés : les règles de gestion clés ont été intégrées dans la couche Service, puis
+validées par une suite de tests unitaires automatisés.
+
+\subsection{Réalisations du membre M3 (Sayma Chorfene)}
+Le membre M3 a pris en charge la sécurisation complète du processus de gestion des congés au niveau de la couche métier (\texttt{DemandeService}), l'exposition des opérations d'approbation et la validation unitaire automatisée.
+
+\subsubsection{Implémentation des règles de gestion dans \texttt{DemandeService}}
+Dans la méthode \texttt{ajouterDemande(\allowbreak{}Demande demande)} de la classe \texttt{DemandeService.\allowbreak{}java}, plusieurs contrôles bloquants ont été intégrés :
+\begin{itemize}
+    \item \labelcle{Délai de prévenance (RG-02) :} Vérification que toute demande de type \texttt{CONGE\_\allowbreak{}PAYE} commence au moins 7 jours après la date actuelle (\texttt{LocalDate.\allowbreak{}now(\allowbreak{}).\allowbreak{}plusDays(\allowbreak{}7)}).
+    \item \labelcle{Plafonnement de la durée (RG-07) :} Contrôle que la durée demandée ne dépasse pas 15 jours ouvrés consécutifs (\texttt{demande.\allowbreak{}getDuree(\allowbreak{}).\allowbreak{}compareTo(\allowbreak{}BigDecimal.\allowbreak{}valueOf(\allowbreak{}15)) <= 0}).
+    \item \labelcle{Vérification du solde disponible (RG-05) :} Blocage immédiat dès la saisie si la durée demandée excède le solde disponible de l'employé (\texttt{soldeConge}).
+    \item \labelcle{Intégrité du profil employé :} Mise en place d'une barrière stricte vérifiant la présence et la persistance de l'employé en base avant tout enregistrement.
+\end{itemize}
+
+\subsubsection{Développement de la méthode d'approbation et décompte du solde}
+Création de la méthode \texttt{approuverDemande(\allowbreak{}Long id)} dans \texttt{DemandeService.\allowbreak{}java} :
+\begin{itemize}
+    \item Passage du statut de la demande à \texttt{APPROUVEE} et enregistrement de la date de décision (\texttt{LocalDateTime.\allowbreak{}now(\allowbreak{})}).
+    \item \labelcle{Décompte effectif du solde (RG-05) :} Soustraction arithmétique exacte de la durée demandée sur le solde de l'employé (\texttt{employe.\allowbreak{}getSoldeConge(\allowbreak{}).\allowbreak{}subtract(\allowbreak{}demande.\allowbreak{}getDuree(\allowbreak{}))}) et sauvegarde en base MySQL.
+    \item Exposition REST correspondante via l'endpoint \texttt{PUT /\allowbreak{}api/\allowbreak{}demandes/\allowbreak{}\{id\}/\allowbreak{}approuver} dans \texttt{DemandeController.\allowbreak{}java}.
+\end{itemize}
+
+\subsubsection{Couverture et validation par tests unitaires JUnit 5 / Mockito}
+Développement de tests unitaires dédiés dans la classe \texttt{DemandeServiceTest.\allowbreak{}java} :
+\begin{itemize}
+    \item \texttt{testRG02\_\allowbreak{}DelaiPrevenanceMoinsDe7Jours\_\allowbreak{}DevraitEchouer} : valide le rejet en cas de délai inférieur à 7 jours.
+    \item \texttt{testRG07\_\allowbreak{}DureeSuperieureA15Jours\_\allowbreak{}DevraitEchouer} : valide le rejet pour une durée supérieure à 15 jours ouvrés.
+    \item \texttt{testRG05\_\allowbreak{}SoldeInsuffisant\_\allowbreak{}DevraitEchouer} : valide le blocage pour solde insuffisant (ex. 9 jours demandés pour 5 jours disponibles).
+    \item \texttt{testRG05\_\allowbreak{}ApprouverDemande\_\allowbreak{}DevraitDecompterSolde} : valide le passage à \texttt{APPROUVEE} et le décompte exact du solde (solde 10 $-$ 4 = 6 jours).
+\end{itemize}
+\textbf{Résultat :} \statut{100\,\% des tests validés avec succès (BUILD SUCCESS)}.
+
+\subsection{Réalisations du membre M4 (Farah Trabelsi)}
+Le membre M4 a pris en charge le contrôle des justificatifs médicaux obligatoires (RG-03), le développement complet de l'écran « Mes demandes » (Backend et Frontend), la gestion de l'annulation sans pénalité de solde (RG-06) et la suite de tests unitaires et d'intégration correspondante.
+
+\subsubsection{Contrôle et validation obligatoire du justificatif (RG-03)}
+Conformément au cahier des charges et au Scénario 4, les absences pour \texttt{MALADIE}, \texttt{CONGE\_\allowbreak{}NAISSANCE} ou \texttt{CONGE\_\allowbreak{}DECES} exigent impérativement la fourniture d'une pièce justificative :
+\begin{itemize}
+    \item \labelcle{Méthode privée \texttt{validerJustificatif} :} Implémentée dans \texttt{DemandeService.\allowbreak{}java}, elle vérifie systématiquement que :
+    \begin{itemize}
+        \item la case \texttt{justificatifFourni} est cochée (\texttt{Boolean.\allowbreak{}TRUE.\allowbreak{}equals(\allowbreak{}demande.\allowbreak{}getJustificatifFourni(\allowbreak{}))}) ;
+        \item le champ textuel \texttt{referenceJustificatif} est non nul et non vide (\texttt{!demande.\allowbreak{}getReferenceJustificatif(\allowbreak{}).\allowbreak{}trim(\allowbreak{}).\allowbreak{}isEmpty(\allowbreak{})}).
+    \end{itemize}
+    \item \labelcle{Blocage fail-fast :} Si l'une des deux conditions n'est pas remplie, une \texttt{IllegalArgumentException} est levée avec le message explicite :
+    \begin{center}
+    \textit{« Un justificatif est obligatoire pour ce type d'absence (case cochée et référence renseignée). »}
+    \end{center}
+    \item \labelcle{Dispense pour congés payés :} Les congés payés et sans solde ne sont soumis à aucune exigence de justificatif.
+\end{itemize}
+
+\subsubsection{Développement de l'écran et de l'API « Mes demandes »}
+Afin de permettre à chaque collaborateur de suivre en direct l'état de ses démarches :
+\begin{itemize}
+    \item \labelcle{Couche Repository :} Ajout dans \texttt{DemandeRepository.\allowbreak{}java} de la méthode :
+    \begin{center}
+    \texttt{List<Demande> findByEmployeId(Long employeId);}
+    \end{center}
+    \item \labelcle{Couche Service :} Exposition de \texttt{getDemandesByEmploye(\allowbreak{}Long employeId)} dans \texttt{DemandeService.\allowbreak{}java} avec l'annotation \texttt{@Transactional(\allowbreak{}readOnly = true)}.
+    \item \labelcle{Contrôleur REST :} Création de l'endpoint :
+    \begin{center}
+    \texttt{GET /api/demandes/employe/\{employeId\}}
+    \end{center}
+    dans \texttt{DemandeController.\allowbreak{}java}, renvoyant l'historique complet en JSON.
+    \item \labelcle{Interface utilisateur dynamique (\texttt{requests.\allowbreak{}js}) :} Conception de la fonction \texttt{myRequestsPage()} affichant les demandes sous forme de tableau interactif avec filtres combinés (par statut, par type et par période mensuelle), badges colorés et respect de la confidentialité des motifs (RG-04).
+\end{itemize}
+
+\subsubsection{Annulation d'une demande et rétablissement du solde (RG-06)}
+Implémentation dans \texttt{DemandeService.\allowbreak{}java} de la méthode \texttt{annulerDemande(\allowbreak{}Long id)} et de l'endpoint associé \texttt{PATCH /api/demandes/\{id\}/annuler} :
+\begin{itemize}
+    \item \labelcle{Vérification des statuts :} Empêche d'annuler une demande déjà \texttt{ANNULEE} ou \texttt{REFUSEE} via des exceptions contrôlées.
+    \item \labelcle{Demande en attente :} Passage direct au statut \texttt{ANNULEE} sans impacter le solde de l'employé.
+    \item \labelcle{Demande déjà approuvée (RG-06) :} Si la demande annulée était de type \texttt{CONGE\_\allowbreak{}PAYE} et approuvée, la durée est immédiatement recréditée sur le solde de l'employé :
+    \begin{center}
+    \texttt{employe.\allowbreak{}setSoldeConge(\allowbreak{}employe.\allowbreak{}getSoldeConge(\allowbreak{}).\allowbreak{}add(\allowbreak{}demande.\allowbreak{}getDuree(\allowbreak{})));}
+    \end{center}
+    garantissant la stricte intégrité comptable des jours de congés.
+\end{itemize}
+
+\subsubsection{Validation par tests unitaires JUnit 5 / Mockito}
+Création de tests d'intégration et unitaires dans \texttt{DemandeControllerTest.\allowbreak{}java} et \texttt{DemandeServiceTest.\allowbreak{}java} :
+\begin{itemize}
+    \item \texttt{testCreerDemande\_\allowbreak{}JustificatifManquant\_\allowbreak{}DevraitRetourner400BadRequest} : vérifie le rejet HTTP 400 lorsqu'un arrêt maladie est soumis sans justificatif.
+    \item \texttt{testCreerDemande\_\allowbreak{}JustificatifFourni\_\allowbreak{}DevraitCreerDemande} : valide l'enregistrement (HTTP 201 Created) lorsque la case est cochée et la référence renseignée.
+    \item \texttt{testGetDemandesParEmploye\_\allowbreak{}DevraitRetournerListeDemandes} : vérifie la restitution exacte de la liste des demandes de l'employé.
+    \item \texttt{testAnnulerDemande\_\allowbreak{}Succes\_\allowbreak{}DevraitRetourner200OK} : valide le passage au statut \texttt{ANNULEE}.
+    \item \texttt{testAnnulerDemande\_\allowbreak{}Erreur\_\allowbreak{}DevraitRetourner400BadRequest} : vérifie la levée d'erreur lors d'une tentative d'annulation d'une demande déjà annulée.
+\end{itemize}
+\textbf{Résultat :} \statut{100\,\% des tests validés avec succès (BUILD SUCCESS)}.
+
+% =====================================================
+% 5. SPRINT 4
+% =====================================================
+\section{Bilan détaillé du Sprint 4}
+
+\noindent\textbf{Domaine :} gestion des conflits d'absence, intégrité hiérarchique et
+arbitrage managérial.
+
+Le Sprint~4 a fiabilisé le calendrier des absences et sécurisé les processus de
+décision managériale, en conformité avec les scénarios du cahier des charges.
+
+\subsection{Réalisations du membre M3 (Sayma Chorfene)}
+Le membre M3 a développé les mécanismes avancés de détection de conflits, la séparation hiérarchique et la logique d'arbitrage managérial en cas de sous-effectif.
+
+\subsubsection{Contrôle du non-chevauchement des absences (RG-08)}
+\begin{itemize}
+    \item \labelcle{Couche Repository :} Ajout dans \texttt{DemandeRepository.\allowbreak{}java} de la méthode :
+    \begin{center}
+    \texttt{findByEmployeIdAndStatutIn(\allowbreak{}Long employeId,\allowbreak{} List<StatutDemande> statuts)}
+    \end{center}
+    permettant de ne charger que les demandes actives (\texttt{EN\_\allowbreak{}ATTENTE} et \texttt{APPROUVEE}) et d'ignorer les demandes refusées ou annulées.
+    \item \labelcle{Couche Service :} Implémentation de la méthode privée \texttt{validerNonChevauchement(\allowbreak{}Demande demande)} dans \texttt{DemandeService.\allowbreak{}java}. Elle applique la formule temporelle :
+    \begin{center}
+    \texttt{!demande.\allowbreak{}getDateFin(\allowbreak{}).\allowbreak{}isBefore(\allowbreak{}existante.\allowbreak{}getDateDebut(\allowbreak{})) \&\& !demande.\allowbreak{}getDateDebut(\allowbreak{}).\allowbreak{}isAfter(\allowbreak{}existante.\allowbreak{}getDateFin(\allowbreak{}))}
+    \end{center}
+    déclenchant une \texttt{IllegalArgumentException} explicite en cas de collision (cas de Léa au Scénario 3).
+    \item \labelcle{Intégration Fail-Fast :} Appel de \texttt{validerNonChevauchement} dès le début de \texttt{ajouterDemande}, juste après la validation de l'employé.
+\end{itemize}
+
+\subsubsection{Séparation hiérarchique et interdiction d'auto-approbation (RG-11)}
+Sécurisation des méthodes de décision dans \texttt{DemandeService.\allowbreak{}java} :
+\begin{itemize}
+    \item Dans \texttt{approuverDemande(\allowbreak{}Long id,\allowbreak{} Long validateurId,\allowbreak{} .\allowbreak{}.\allowbreak{}.\allowbreak{})} et \texttt{refuserDemande(\allowbreak{}Long id,\allowbreak{} Long validateurId,\allowbreak{} .\allowbreak{}.\allowbreak{}.\allowbreak{})}, vérification systématique de l'identité du validateur :
+    \begin{center}
+    \texttt{validateurId.\allowbreak{}equals(\allowbreak{}demande.\allowbreak{}getEmploye(\allowbreak{}).\allowbreak{}getId(\allowbreak{}))}
+    \end{center}
+    \item Interdiction absolue pour un manager de valider ou de refuser ses propres demandes d'absence.
+\end{itemize}
+
+\subsubsection{Arbitrage managérial en cas de sous-effectif (RG-09 / Scénario 3)}
+Évolution de la méthode \texttt{approuverDemande} pour gérer la confirmation explicite du manager :
+\begin{itemize}
+    \item Connexion avec \texttt{ValidationService.\allowbreak{}calculerJoursSousEffectif(\allowbreak{}demande)}.
+    \item En présence de jours critiques sous le quorum requis :
+    \begin{itemize}
+        \item Si \texttt{confirmationSousEffectif == false} : blocage avec message indiquant le nombre de jours critiques.
+        \item Si \texttt{confirmationSousEffectif == true} : prise en compte de la confirmation dérogatoire du manager (cas de Nadia approuvant pour Sonia malgré le sous-effectif) et passage au statut \texttt{APPROUVEE}.
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{Validation et couverture par tests unitaires}
+Conception et exécution de tests unitaires automatisés dans \texttt{DemandeServiceTest.\allowbreak{}java} :
+\begin{itemize}
+    \item \texttt{testRG08\_\allowbreak{}ChevauchementDemandeExistante\_\allowbreak{}DevraitEchouer} : vérifie le rejet en cas de chevauchement partiel ou total.
+    \item \texttt{testRG11\_\allowbreak{}AutoApprobationInterdite\_\allowbreak{}DevraitEchouer} : vérifie le blocage de la tentative d'auto-approbation d'un manager.
+    \item \texttt{testScenario3\_\allowbreak{}SousEffectifSansConfirmation\_\allowbreak{}DevraitEchouer} : vérifie l'interdiction de valider en sous-effectif sans confirmation.
+    \item \texttt{testScenario3\_\allowbreak{}SousEffectifAvecConfirmation\_\allowbreak{}DevraitEtreAccepte} : vérifie la validation réussie lorsque Nadia force la confirmation.
+\end{itemize}
+\textbf{Résultat :} \statut{100\,\% des tests validés avec succès (BUILD SUCCESS)}.
+
+\subsection{Réalisations du membre M4 (Farah Trabelsi)}
+Le membre M4 a eu la responsabilité de l'implémentation de la règle du quorum d'équipe (RG-09), de la modélisation complète des rôles et de la séparation hiérarchique des validations (RG-10 et RG-11), de la conception du service de validation dédié (\texttt{ValidationService}), des nouveaux endpoints REST et de l'interface graphique de décision du Manager.
+
+\subsubsection{Règle RG-09 : Respect de l'effectif minimal par équipe (Quorum)}
+Pour garantir la continuité de service au sein d'une équipe, le nombre d'employés absents simultanément ne doit pas dépasser le seuil critique défini par \texttt{effectifMinimal}.
+
+\begin{itemize}
+    \item \labelcle{Algorithme de calcul journalier :} Pour chaque jour ouvré de la période demandée (obtenu en excluant les samedis, dimanches et jours fériés tunisiens via \texttt{JourOuvreService.\allowbreak{}getJoursOuvres(\allowbreak{})}), le nombre de collaborateurs effectivement présents est calculé selon la formule :
+    \begin{equation*}
+        \text{nbPresents}(j) = \text{effectifTotal} - \text{nbColleguesAbsents}(j) - 1
+    \end{equation*}
+    où :
+    \begin{itemize}
+        \item $\text{effectifTotal}$ est l'effectif actif total de l'équipe, extrait via la méthode de repository \texttt{employeRepository.\allowbreak{}countByEquipeIdAndActifTrue(\allowbreak{}equipeId)} ;
+        \item $\text{nbColleguesAbsents}(j)$ représente le nombre d'autres membres de l'équipe ayant une demande au statut \texttt{APPROUVEE} couvrant la date $j$ ;
+        \item $-1$ retranche le collaborateur demandeur lui-même, sa demande étant en cours d'évaluation.
+    \end{itemize}
+    \item \labelcle{Détection des jours critiques :} Si $\text{nbPresents}(j) < \text{effectifMinimal}$, la date $j$ est enregistrée comme critique. La méthode \texttt{calculerJoursSousEffectif(\allowbreak{}Demande demande)} retourne la liste exhaustive de ces dates.
+    \item \labelcle{Validation du Scénario 3 officiel :}
+    \begin{itemize}
+        \item Équipe Support (effectif total = 5, effectif minimal = 4).
+        \item Karim en congé approuvé du 26 au 30 juillet 2027.
+        \item Sonia dépose une demande du 28 juillet au 2 août 2027.
+        \item \textbf{Résultat :} Détection exacte de 3 jours critiques : les \textbf{28, 29 et 30 juillet 2027} ($\text{nbPresents} = 5 - 1 - 1 = 3 < 4$). Les 31 juillet et 1\textsuperscript{er} août sont exclus (week-end), et le \textbf{2 août 2027 n'est pas critique} ($\text{nbPresents} = 5 - 0 - 1 = 4 \ge 4$, Karim étant rentré).
+    \end{itemize}
+    \item \labelcle{Requête de chevauchement d'équipe :} Création dans \texttt{DemandeRepository.\allowbreak{}java} d'une requête JPQL optimisée :
+    \begin{center}
+    \small
+    \texttt{@Query("SELECT d FROM Demande d WHERE d.employe.equipe.id = :equipeId AND d.statut = :statut AND d.dateDebut <= :fin AND d.dateFin >= :debut")}
+    \end{center}
+\end{itemize}
+
+\subsubsection{Règles RG-10 et RG-11 : Validation par le supérieur direct et séparation hiérarchique}
+Mise en place d'une architecture stricte garantissant que seules les personnes légitimes peuvent approuver ou refuser une demande d'absence :
+\begin{itemize}
+    \item \labelcle{Modélisation de l'énumération \texttt{RoleEmploye.\allowbreak{}java} :} Création des trois rôles fonctionnels : \texttt{EMPLOYE}, \texttt{MANAGER} et \texttt{RH}.
+    \item \labelcle{Évolution de l'entité \texttt{Employe.\allowbreak{}java} :} Ajout du champ persistant :
+    \begin{center}
+    \texttt{@Enumerated(EnumType.STRING) @Column(name = "role", length = 20) private RoleEmploye role = RoleEmploye.EMPLOYE;}
+    \end{center}
+    accompagné des prédicats utilitaires \texttt{isManager()} et \texttt{isRh()}.
+    \item \labelcle{Service de validation \texttt{ValidationService.\allowbreak{}java} :} Conception de la méthode \texttt{verifierDroitValidation(\allowbreak{}Employe validateur,\allowbreak{} Demande demande)} appliquant les règles d'intégrité :
+    \begin{enumerate}
+        \item \textbf{Interdiction d'auto-validation (RG-11) :} Si \texttt{validateur.getId().equals(demandeur.getId())}, rejet immédiat avec le message : \textit{« Un collaborateur ne peut pas valider sa propre demande d'absence. »}
+        \item \textbf{Demande d'un Manager (ex. Nadia) :} Obligatoirement arbitrée par les RH (\texttt{validateur.isRh()}). Tout autre manager est refusé avec le message : \textit{« La demande d'un manager doit obligatoirement être validée par les Ressources Humaines. »}
+        \item \textbf{Demande d'un Employé (ex. Sonia, Paul, Karim) :}
+        \begin{itemize}
+            \item Un collaborateur RH dispose des droits globaux de validation.
+            \item Un manager n'a les droits que s'il est le \textbf{manager attitré de la même équipe} (\texttt{validateur.getEquipe().getId().equals(demandeur.getEquipe().getId())}). Un manager d'une autre équipe est bloqué : \textit{« Seul le manager attitré de l'équipe peut valider cette demande. »}
+            \item Un collaborateur standard (\texttt{EMPLOYE}) est immédiatement bloqué : \textit{« Un employé standard n'a pas les droits pour valider une demande. »}
+        \end{itemize}
+    \end{enumerate}
+    \item \labelcle{Intégration dans \texttt{DemandeService.\allowbreak{}java} :}
+    \begin{itemize}
+        \item Injection de \texttt{ValidationService} avec l'annotation \texttt{@Autowired}.
+        \item Surcharge de \texttt{approuverDemande(\allowbreak{}Long id,\allowbreak{} Long validateurId)} vérifiant l'habilitation avant le passage à \texttt{APPROUVEE} et la déduction du solde.
+        \item Création de \texttt{refuserDemande(\allowbreak{}Long id,\allowbreak{} Long validateurId,\allowbreak{} String commentaire)} vérifiant l'habilitation et enregistrant la date et le motif obligatoire.
+    \end{itemize}
+    \item \labelcle{Endpoints REST dans \texttt{DemandeController.\allowbreak{}java} :}
+    \begin{itemize}
+        \item \texttt{PUT /api/demandes/\{id\}/approuver?validateurId=...} : valide la demande après contrôle des droits.
+        \item \texttt{PUT /api/demandes/\{id\}/refuser?validateurId=...} : rejette la demande avec motif transmis dans le corps JSON (\texttt{\{"commentaire": "..."\}}).
+        \item \texttt{GET /api/demandes/\{id\}/jours-critiques} : expose la liste des jours sous effectif minimal pour alimenter l'interface Web.
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{Finalisation de l'Interface Manager (Frontend)}
+Modernisation de la page \texttt{approvalsPage()} dans \texttt{src/\allowbreak{}main/\allowbreak{}resources/\allowbreak{}static/\allowbreak{}js/\allowbreak{}pages/\allowbreak{}requests.\allowbreak{}js} et sécurisation du store (\texttt{store.\allowbreak{}js}) :
+\begin{itemize}
+    \item \labelcle{Bannière d'alerte Quorum générale :} Détection dynamique en haut de tableau signalant le nombre de demandes en attente risquant de rompre l'effectif minimal.
+    \item \labelcle{Badge visuel d'avertissement :} Intégration sur la ligne de chaque demande concernée du badge \texttt{⚠️ Sous-effectif (X j)} alertant immédiatement le manager avant toute action.
+    \item \labelcle{Modale d'approbation sous condition :} En cas de sous-effectif, affichage d'une boîte de dialogue détaillée énumérant les jours critiques avec le nombre de présents vs requis, proposition automatique de dates alternatives conformes (RG-10), et bouton explicite de dérogation : \textit{« Confirmer l'approbation malgré le sous-effectif »}.
+    \item \labelcle{Modale de refus avec motif obligatoire (RG-04) :} Boîte de dialogue imposant la saisie d'un motif textuel. Si le champ est laissé vide, la validation est bloquée, une bordure rouge s'affiche avec le message \textit{« Le motif du refus est obligatoire »}, et le focus est rétabli sur l'élément.
+    \item \labelcle{Verrouillage dans \texttt{store.\allowbreak{}js} :} La méthode \texttt{reject(id, reason)} rejette systématiquement tout appel avec motif vide ou composé uniquement d'espaces (\texttt{if (!reason || !reason.trim()) return false}).
+\end{itemize}
+
+\subsubsection{Couverture et validation par tests unitaires JUnit 5 / Mockito}
+Mise en place de suites de tests rigoureuses garantissant une non-régression totale :
+\begin{itemize}
+    \item \labelcle{Tests unitaires de \texttt{ValidationServiceTest.\allowbreak{}java} (10 tests) :}
+    \begin{enumerate}
+        \item \texttt{testScenario3\_\allowbreak{}SoniaEtKarim\_\allowbreak{}DetecteJoursCritiques} : vérifie la détection exacte des 3 jours critiques (28, 29, 30 juillet 2027) et l'exclusion du 2 août.
+        \item \texttt{testCalculerJoursSousEffectif\_\allowbreak{}AucunCollegueAbsent\_\allowbreak{}DevraitRenvoyerListeVide} : valide qu'aucun jour critique n'est signalé si le quorum est garanti.
+        \item \texttt{testCalculerJoursSousEffectif\_\allowbreak{}DemandeInvalide\_\allowbreak{}DevraitRenvoyerListeVide} : robustesse sur entrées nulles ou sans équipe.
+        \item \texttt{testValidationParManagerAttitre\_\allowbreak{}DevraitEtreAutorisee} : Nadia valide Sonia $\rightarrow$ succès.
+        \item \texttt{testAutoValidationParManager\_\allowbreak{}DevraitEtreRejetee} : Nadia tente de s'auto-valider $\rightarrow$ bloqué avec message RG-11.
+        \item \texttt{testValidationManagerParRH\_\allowbreak{}DevraitEtreAutorisee} : Omar (RH) valide Nadia $\rightarrow$ succès.
+        \item \texttt{testValidationManagerParAutreManager\_\allowbreak{}DevraitEtreRejetee} : un autre manager tente de valider Nadia $\rightarrow$ bloqué (seul RH habilité).
+        \item \texttt{testValidationParManagerAutreEquipe\_\allowbreak{}DevraitEtreRejetee} : manager Développeur tente de valider Sonia Support $\rightarrow$ bloqué.
+        \item \texttt{testValidationParSimpleEmploye\_\allowbreak{}DevraitEtreRejetee} : Karim tente de valider Sonia $\rightarrow$ bloqué.
+        \item \texttt{testValidationParametresInvalides\_\allowbreak{}DevraitLeverException} : validation des exceptions sur paramètres nuls.
+    \end{enumerate}
+    \item \labelcle{Tests d'intégration de \texttt{DemandeControllerTest.\allowbreak{}java} :}
+    \begin{itemize}
+        \item \texttt{testApprouverDemande\_\allowbreak{}Succes} : vérifie l'approbation via HTTP PUT avec \texttt{validateurId}.
+        \item \texttt{testRefuserDemande\_\allowbreak{}Succes} : vérifie le refus avec transmission du motif dans le corps JSON.
+        \item \texttt{testGetJoursCritiques} : valide l'exposition REST des dates en sous-effectif.
+    \end{itemize}
+\end{itemize}
+\textbf{Résultat :} \statut{39 tests exécutés sur l'ensemble de l'application, 100\,\% de succès (BUILD SUCCESS)}.
+
+% =====================================================
+% 6. SPRINT 5
+% =====================================================
+\section{Bilan détaillé du Sprint 5}
+
+% À COMPLÉTER : thématique / introduction du Sprint 5
+
+\subsection{Réalisations du membre M3 (Sayma Chorfene)}
+
+% =====================================================
+% À COMPLÉTER : travail de Sayma Chorfene (M3) pour le Sprint 5
+% =====================================================
+
+\subsection{Réalisations du membre M4 (Farah Trabelsi)}
+
+% =====================================================
+% À COMPLÉTER : travail de Farah Trabelsi (M4) pour le Sprint 5
+% =====================================================
+
+% =====================================================
+% 7. SPRINT 6
+% =====================================================
+\section{Bilan détaillé du Sprint 6}
+
+% À COMPLÉTER : thématique / introduction du Sprint 6
+
+\subsection{Réalisations du membre M3 (Sayma Chorfene)}
+
+% =====================================================
+% À COMPLÉTER : travail de Sayma Chorfene (M3) pour le Sprint 6
+% =====================================================
+
+\subsection{Réalisations du membre M4 (Farah Trabelsi)}
+
+% =====================================================
+% À COMPLÉTER : travail de Farah Trabelsi (M4) pour le Sprint 6
+% =====================================================
+
+% =====================================================
+% 8. LIVRABLES
+% =====================================================
+\section{Récapitulatif des livrables}
+
+Le tableau suivant détaille l'ensemble des livrables produits au cours des Sprints~1 à~4, avec l'identification précise du membre responsable pour chaque réalisation et son statut de validation.
+
+\begin{tabcenter}
+\small
+\rowcolors{2}{clair}{white}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.2cm} >{\centering\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{4.9cm} >{\centering\arraybackslash}p{1.7cm}}
+  \toprule
+  \rowcolor{principal}
+  \textcolor{white}{\textbf{Livrable}} &
+  \textcolor{white}{\textbf{Responsable}} &
+  \textcolor{white}{\textbf{Type de fichier}} &
+  \textcolor{white}{\textbf{Emplacement dans le projet}} &
+  \textcolor{white}{\textbf{Statut}} \\
+  \midrule
+  \multicolumn{5}{l}{\textbf{\textcolor{principal}{Sprint 1 — Cadrage, modélisation relationnelle et base de données}}} \\
+  \midrule
+  Formalisation des règles métier & Binôme B & Documentation & \code{docs/\allowbreak{}regles-\allowbreak{}de-\allowbreak{}gestion.\allowbreak{}md} & \fait\ Validé \\
+  Schéma et dictionnaire de données & Binôme B & Documentation & \code{docs/\allowbreak{}schema-\allowbreak{}base-\allowbreak{}de-\allowbreak{}donnees.\allowbreak{}md} & \fait\ Validé \\
+  Script DDL MySQL & Binôme B & Script SQL & \code{sql/\allowbreak{}schema.\allowbreak{}sql} & \fait\ Validé \\
+  \midrule
+  \multicolumn{5}{l}{\textbf{\textcolor{principal}{Sprint 2 — Entités de base, calcul des jours ouvrés et API Web}}} \\
+  \midrule
+  Service de calcul des jours ouvrés & Farah (M3) & Code Java & \code{service.\allowbreak{}JourOuvreService} & \fait\ Validé \\
+  Tests unitaires jours ouvrés (8 tests) & Farah (M3) & Tests JUnit~5 & \code{src/\allowbreak{}test/\allowbreak{}.\allowbreak{}.\allowbreak{}/\allowbreak{}JourOuvreServiceTest} & \fait\ 8/8 Réussis \\
+  Données Scénario~1 et script reset & Farah (M3) & Scripts SQL & \code{sql/\allowbreak{}data-\allowbreak{}scenario1.\allowbreak{}sql}, \code{reset.\allowbreak{}sql} & \fait\ Validé \\
+  Entité Demande \& Énumérations & Sayma (M4) & Code Java & \code{entity.\allowbreak{}Demande}, \code{enums.*} & \fait\ Validé \\
+  DemandeRepository \& DemandeService initial & Sayma (M4) & Code Java & \code{repository/\allowbreak{}service} & \fait\ Validé \\
+  DemandeController (API REST initiale) & Sayma (M4) & Code Java & \code{controller.\allowbreak{}DemandeController} & \fait\ Validé \\
+  Configuration Spring Security \& WebMvc & Sayma (M4) & Code Java & \code{config.\allowbreak{}SecurityConfig}, \code{WebMvcConfig} & \fait\ Validé \\
+  Intégration front-end \& résolution bug dropdowns & Sayma (M4) & HTML / CSS / JS & \code{static/\allowbreak{}css/}, \code{js/\allowbreak{}app.\allowbreak{}js} & \fait\ Validé \\
+  Connexion formulaire de demande à l'API & Sayma (M4) & Code JavaScript & \code{static/\allowbreak{}js/\allowbreak{}pages/\allowbreak{}requests.\allowbreak{}js} & \fait\ Validé \\
+  Guide technique d'accueil & Sayma (M4) & Documentation & \code{static/\allowbreak{}README.\allowbreak{}md} & \fait\ Validé \\
+  \midrule
+  \multicolumn{5}{l}{\textbf{\textcolor{principal}{Sprint 3 — Règles de gestion métier, justificatifs et suivi employé}}} \\
+  \midrule
+  Règles métier congés (RG-02, RG-05, RG-07) \& approbation & Sayma (M3) & Code Java & \code{service.\allowbreak{}DemandeService} & \fait\ Validé \\
+  Tests unitaires Sprint 3 (4 tests) & Sayma (M3) & Tests JUnit~5 & \code{src/\allowbreak{}test/\allowbreak{}.\allowbreak{}.\allowbreak{}/\allowbreak{}DemandeServiceTest} & \fait\ 100\,\% réussis \\
+  Contrôle des justificatifs obligatoires (RG-03) & Farah (M4) & Code Java & \code{service.\allowbreak{}DemandeService} & \fait\ Validé \\
+  Écran et API « Mes demandes » & Farah (M4) & Code Java / JS & \code{DemandeController}, \code{requests.\allowbreak{}js} & \fait\ Validé \\
+  Annulation sans impact sur le solde (RG-06) & Farah (M4) & Code Java & \code{service.\allowbreak{}DemandeService} & \fait\ Validé \\
+  Tests d'intégration et unitaires Sprint 3 (5 tests) & Farah (M4) & Tests JUnit~5 / MockMvc & \code{DemandeControllerTest}, \code{DemandeServiceTest} & \fait\ 100\,\% réussis \\
+  \midrule
+  \multicolumn{5}{l}{\textbf{\textcolor{principal}{Sprint 4 — Quorum d'équipe, arbitrage et validation hiérarchique}}} \\
+  \midrule
+  Contrôle de non-chevauchement (RG-08) & Sayma (M3) & Code Java & \code{repository.\allowbreak{}DemandeRepository}, \code{DemandeService} & \fait\ Validé \\
+  Séparation hiérarchique de base (RG-11) & Sayma (M3) & Code Java & \code{service.\allowbreak{}DemandeService} & \fait\ Validé \\
+  Arbitrage managérial sous-effectif (dérogation) & Sayma (M3) & Code Java & \code{service.\allowbreak{}DemandeService} & \fait\ Validé \\
+  Tests unitaires Sprint 4 (4 tests) & Sayma (M3) & Tests JUnit~5 & \code{src/\allowbreak{}test/\allowbreak{}.\allowbreak{}.\allowbreak{}/\allowbreak{}DemandeServiceTest} & \fait\ 100\,\% réussis \\
+  Service du Quorum d'équipe (RG-09) \& calcul des jours critiques & Farah (M4) & Code Java & \code{service.\allowbreak{}ValidationService} & \fait\ Validé \\
+  Modélisation des rôles et droits hiérarchiques (RG-10 \& RG-11) & Farah (M4) & Code Java & \code{entity.\allowbreak{}enums.\allowbreak{}RoleEmploye}, \code{Employe}, \code{ValidationService} & \fait\ Validé \\
+  Endpoints REST décision et jours critiques & Farah (M4) & Code Java & \code{controller.\allowbreak{}DemandeController} & \fait\ Validé \\
+  Interface Manager (alertes Quorum \& refus obligatoire RG-04) & Farah (M4) & Code JavaScript & \code{static/\allowbreak{}js/\allowbreak{}pages/\allowbreak{}requests.\allowbreak{}js}, \code{store.\allowbreak{}js} & \fait\ Validé \\
+  Tests unitaires et d'intégration Sprint 4 (13 tests) & Farah (M4) & Tests JUnit~5 / Mockito & \code{ValidationServiceTest} (10), \code{DemandeControllerTest} (3) & \fait\ 100\,\% réussis \\
+  \bottomrule
+\end{tabular}
+\end{tabcenter}
+
+% =====================================================
+% 9. CONCLUSION
+% =====================================================
+\section{Conclusion}
+
+À l'issue des Sprints~1 à~4, le binôme~B a atteint \textbf{100\,\%} des objectifs
+fixés : les règles de gestion sont formalisées, le modèle de données est documenté
+et implémenté sous MySQL, le calcul des jours ouvrés est fiable et couvert par
+des tests automatisés, le formulaire de demande et l'écran « Mes demandes » sont connectés au backend Spring Boot,
+et l'ensemble des règles métier (délai de prévenance, justificatifs obligatoires, plafonnement, solde, non-chevauchement,
+quorum d'effectif minimal par équipe, validation hiérarchique par supérieur direct et RH, arbitrage en cas de sous-effectif, motif obligatoire de refus) sont rigoureusement implémentées et
+validées par \textbf{39 tests unitaires et d'intégration automatisés} sans aucun échec.
+
+% À COMPLÉTER : conclusion mise à jour après les Sprints 5 et 6
+
+\end{document}
