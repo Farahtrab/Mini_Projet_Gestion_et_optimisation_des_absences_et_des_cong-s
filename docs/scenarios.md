@@ -70,10 +70,10 @@ Colonne **Statut** : à remplir pendant les tests (OK / KO + lien vers la captur
 | Données de départ | Étapes | Résultat attendu | Statut |
 |---|---|---|---|
 | Fin du scénario 4 | 1. Paul, Karim, Léa, Sonia déposent, **dans cet ordre**, un CP du lun. 16 au ven. 20 août 2027 (5 jours ouvrés). | 4 demandes concurrentes. | |
-| | 2. Nadia lance l'optimisation sur cette semaine, puis valide la proposition. | **Seule la demande de Sonia est accordée** : score 5×1+3 = 8, valeur 8×5 = **40**. | |
-| | 3. Vérifier les refus. | Léa (score 7), Karim (score 6), Paul (score 1) refusés. | |
-| | 4. Vérifier l'effectif minimal. | Jamais violé. | |
-| | 5. Regarder la comparaison. | Ordre d'arrivée : seule la demande de Paul est accordée, valeur 1×5 = **5**. | |
+| | 2. Nadia lance l'optimisation sur cette semaine, puis valide la proposition. | **Seule la demande de Sonia est accordée** : score 5×1+3 = 8, valeur 8×5 = **40**. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
+| | 3. Vérifier les refus. | Léa (score 7), Karim (score 6), Paul (score 1) refusés. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
+| | 4. Vérifier l'effectif minimal. | Jamais violé. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
+| | 5. Regarder la comparaison. | Ordre d'arrivée : seule la demande de Paul est accordée, valeur 1×5 = **5**. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
 
 ## Scénario 6 : Visualisation et statistiques
 
@@ -91,4 +91,4 @@ Colonne **Statut** : à remplir pendant les tests (OK / KO + lien vers la captur
 |---|---|---|---|
 | Fin du scénario 6 | 1. Léa annule sa demande approuvée du 9 au 13 août. | Solde de Léa **6 → 10** ; statut « annulée » ; disparaît du calendrier actif ; Nadia reçoit un mail. | |
 | | 2. Karim dépose un CP du lun. 23 au ven. 27 août 2027. | Demande enregistrée. | |
-| | 3. Nadia relance l'optimisation sur la semaine du 23 au 27 août. | Planification recalculée **uniquement** pour cette semaine ; demande de Karim **accordée** (aucun conflit) ; calendrier mis à jour. | |
+| | 3. Nadia relance l'optimisation sur la semaine du 23 au 27 août. | Planification recalculée **uniquement** pour cette semaine ; demande de Karim **accordée** (aucun conflit) ; calendrier mis à jour. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
