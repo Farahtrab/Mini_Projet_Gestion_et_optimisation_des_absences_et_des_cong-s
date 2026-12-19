@@ -23,7 +23,7 @@ class ComparaisonOptimisationTest {
     private Demande demande(long employeId, int anciennete, int minuteArrivee) {
         Employe e = new Employe();
         e.setId(employeId);
-        e.setAnciennete(anciennete);
+        e.setDateEmbauche(LocalDate.of(2027, 1, 15).minusYears(anciennete));
 
         Demande d = new Demande();
         d.setEmploye(e);

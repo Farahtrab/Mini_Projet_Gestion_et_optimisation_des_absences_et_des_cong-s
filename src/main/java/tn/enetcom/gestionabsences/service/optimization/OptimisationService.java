@@ -2,6 +2,7 @@ package tn.enetcom.gestionabsences.service.optimization;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -219,6 +220,12 @@ public class OptimisationService {
                         employesAvecCongeAnPasse, joursFeries));
     }
 
+    /** Ancienneté au premier jour du congé : le score ne dépend pas du jour où l'on lance l'optimisation. */
+    private static int ancienneteAuDebut(Demande d) {
+        LocalDate embauche = d.getEmploye().getDateEmbauche();
+        return embauche == null ? 0 : Math.max(0, Period.between(embauche, d.getDateDebut()).getYears());
+    }
+
     private ResultatOptimisation evaluerSelonOrdre(
             List<Demande> demandes,
             List<Demande> dejaApprouvees,
@@ -234,7 +241,7 @@ public class OptimisationService {
         List<DemandeScoree> evaluees = new ArrayList<>();
         for (Demande d : demandes) {
             boolean congeAnPasse = employesAvecCongeAnPasse.contains(d.getEmploye().getId());
-            int score = scoreService.calculerScore(d.getEmploye().getAnciennete(), congeAnPasse);
+            int score = scoreService.calculerScore(ancienneteAuDebut(d), congeAnPasse);
             evaluees.add(new DemandeScoree(d, score, d.getDuree().intValue()));
         }
 

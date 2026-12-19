@@ -21,7 +21,7 @@ class OptimisationServiceTest {
     private Demande demande(long employeId, int anciennete) {
         Employe e = new Employe();
         e.setId(employeId);
-        e.setAnciennete(anciennete);
+        e.setDateEmbauche(LocalDate.of(2027, 1, 15).minusYears(anciennete));
 
         Demande d = new Demande();
         d.setEmploye(e);
@@ -66,7 +66,7 @@ class OptimisationServiceTest {
     private Demande demandeSurPeriode(long employeId, int anciennete, LocalDate debut, LocalDate fin, int jours) {
         Employe e = new Employe();
         e.setId(employeId);
-        e.setAnciennete(anciennete);
+        e.setDateEmbauche(debut.minusYears(anciennete));
 
         Demande d = new Demande();
         d.setEmploye(e);
@@ -74,6 +74,19 @@ class OptimisationServiceTest {
         d.setDateFin(fin);
         d.setDuree(new BigDecimal(jours));
         return d;
+    }
+
+    @Test
+    void ancienneteCalculeeAuDebutDuCongeEtNonAujourdhui() {
+        Demande veille = demandeSurPeriode(4, 3, LocalDate.of(2040, 1, 16), LocalDate.of(2040, 1, 20), 5);
+        veille.getEmploye().setDateEmbauche(LocalDate.of(2037, 1, 17)); // 3 ans le lendemain du début
+
+        Demande anniversaire = demandeSurPeriode(4, 3, LocalDate.of(2040, 1, 16), LocalDate.of(2040, 1, 20), 5);
+
+        assertEquals(7, service.optimiserGlouton(List.of(veille), List.of(), 5, 4, Set.of(), Set.of())
+                .accordees().get(0).score());
+        assertEquals(8, service.optimiserGlouton(List.of(anniversaire), List.of(), 5, 4, Set.of(), Set.of())
+                .accordees().get(0).score());
     }
 
     @Test

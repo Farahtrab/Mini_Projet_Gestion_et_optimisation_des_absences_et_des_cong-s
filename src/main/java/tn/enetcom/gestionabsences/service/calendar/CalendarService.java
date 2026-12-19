@@ -13,6 +13,7 @@ public class CalendarService {
     public static final String COLOR_HOLIDAY = "#FEE2E2";        // Soft Red/Pink
     public static final String COLOR_PAID_LEAVE = "#D1FAE5";      // Soft Mint Green
     public static final String COLOR_SICKNESS = "#EDE9FE";        // Soft Purple
+    public static final String COLOR_ABSENT = "#E2E8F0";          // Neutral grey: reason hidden (RG-04)
     public static final String COLOR_PENDING = "#FEF3C7";         // Soft Amber
 
     /**
@@ -92,7 +93,7 @@ public class CalendarService {
                 "2027-08-16",
                 "2027-08-21", // FullCalendar end date is exclusive
                 COLOR_PAID_LEAVE,
-                false
+                true
         ));
 
         // 2. Paul - Maladie (23 Août 2027)
@@ -103,8 +104,8 @@ public class CalendarService {
                 paulTitle,
                 "2027-08-23",
                 "2027-08-24",
-                COLOR_SICKNESS,
-                false
+                isPrivileged ? COLOR_SICKNESS : COLOR_ABSENT, // The color must not reveal the reason
+                true
         ));
 
         // 3. Karim - En attente (24 Août 2027)
@@ -114,7 +115,7 @@ public class CalendarService {
                 "2027-08-24",
                 "2027-08-25",
                 COLOR_PENDING,
-                false
+                true
         ));
 
         // 4. Karim - En attente (31 Août 2027)
@@ -124,7 +125,7 @@ public class CalendarService {
                 "2027-08-31",
                 "2027-09-01",
                 COLOR_PENDING,
-                false
+                true
         ));
 
         return leaves;

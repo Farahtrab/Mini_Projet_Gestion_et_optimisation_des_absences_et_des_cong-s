@@ -277,6 +277,7 @@
         .dot-paid { background: #10B981; }
         .dot-pending { background: #F59E0B; }
         .dot-sickness { background: #8B5CF6; }
+        .dot-absent { background: #94A3B8; }
         .dot-holiday { background: #EF4444; }
     </style>
 </head>
@@ -352,6 +353,10 @@
                 <span>Maladie</span>
             </div>
             <div class="legend-item">
+                <span class="legend-dot dot-absent"></span>
+                <span>Absent (motif masqué)</span>
+            </div>
+            <div class="legend-item">
                 <span class="legend-dot dot-holiday"></span>
                 <span>Jour Férié</span>
             </div>
@@ -391,16 +396,16 @@
                     end: "2027-08-21",
                     backgroundColor: "#D1FAE5",
                     borderColor: "#D1FAE5",
-                    allDay: false
+                    allDay: true
                 },
                 {
                     id: 2,
                     title: isManager ? "● Paul: Maladie" : "● Paul: Absent",
                     start: "2027-08-23",
                     end: "2027-08-24",
-                    backgroundColor: "#EDE9FE",
-                    borderColor: "#EDE9FE",
-                    allDay: false
+                    backgroundColor: isManager ? "#EDE9FE" : "#E2E8F0",
+                    borderColor: isManager ? "#EDE9FE" : "#E2E8F0",
+                    allDay: true
                 },
                 {
                     id: 3,
@@ -409,7 +414,7 @@
                     end: "2027-08-25",
                     backgroundColor: "#FEF3C7",
                     borderColor: "#FEF3C7",
-                    allDay: false
+                    allDay: true
                 },
                 {
                     id: 4,
@@ -418,7 +423,7 @@
                     end: "2027-09-01",
                     backgroundColor: "#FEF3C7",
                     borderColor: "#FEF3C7",
-                    allDay: false
+                    allDay: true
                 }
             ];
         }
@@ -480,8 +485,20 @@
             }
         }
 
-        function exportIcs() {
-            alert("Export .ics : fonctionnalité prévue au Sprint 6 (RFC 5545).");
+        async function exportIcs() {
+            try {
+                const response = await fetch('/api/calendar/export.ics');
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const url = URL.createObjectURL(await response.blob());
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'absences.ics';
+                link.click();
+                URL.revokeObjectURL(url);
+            } catch (err) {
+                console.error('ICS export error:', err);
+                alert("Export .ics impossible : le serveur ne répond pas.");
+            }
         }
     </script>
 </body>

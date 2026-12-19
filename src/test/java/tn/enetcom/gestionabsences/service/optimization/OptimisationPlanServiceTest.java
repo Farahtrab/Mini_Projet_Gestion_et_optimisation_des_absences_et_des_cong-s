@@ -87,7 +87,7 @@ class OptimisationPlanServiceTest {
         emp.setId(empId);
         emp.setPrenom(prenom);
         emp.setNom(nom);
-        emp.setAnciennete(anciennete);
+        emp.setDateEmbauche(LocalDate.of(2027, 1, 15).minusYears(anciennete));
         emp.setSoldeConge(new BigDecimal("20.00"));
         emp.setEquipe(equipe);
 
