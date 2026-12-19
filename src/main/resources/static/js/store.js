@@ -89,6 +89,7 @@ class AppStore {
     return changed
   }
   reject(id, reason) {
+    if (!reason || !reason.trim()) return false
     let changed = false
     this.commit((db) => {
       const request = db.reqs.find((item) => item.id === id)

@@ -114,7 +114,22 @@ export function myRequestsPage() {
     const type = root.querySelector('[name=type]').value
     const period = root.querySelector('[name=period]').value
     const list = db.reqs.filter((request) => request.userId === me.id && (!status || request.status === status) && (!type || request.type === type) && (!period || request.start.startsWith(period) || request.end.startsWith(period)))
-    root.querySelector('#my-requests-table').innerHTML = requestsTable(list, { showUser: false })
+    const actions = (request) => request.status === 'pending'
+      ? button('Annuler', { variant: 'danger', size: 'sm', attrs: `data-cancel="${request.id}"` })
+      : ''
+    root.querySelector('#my-requests-table').innerHTML = requestsTable(list, { showUser: false, actions })
+    root.querySelectorAll('[data-cancel]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation()
+        const id = btn.dataset.cancel
+        if (confirm('Voulez-vous vraiment annuler cette demande ?')) {
+          store.cancel(id)
+          fetch(`/api/demandes/${id}/annuler`, { method: 'PATCH' }).catch(() => { })
+          toast({ tone: 'ok', title: 'Demande annulée', text: 'Aucun impact sur votre solde.' })
+          renderRows(root)
+        }
+      })
+    })
   }
   return {
     html: `${pageHeader('Mes demandes', 'Historique de vos absences, statuts et durées.', button('Nouvelle demande', { attrs: 'data-route="/new"', iconName: 'plus' }))}${card(`<div class="grid gap-3 sm:grid-cols-3">${field('Statut', select([option('', 'Tous les statuts'), option('pending', 'En attente'), option('approved', 'Approuvées'), option('rejected', 'Refusées'), option('cancelled', 'Annulées')].join(''), 'name="status"'))}${field('Type', select(option('', 'Tous les types') + Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label)).join(''), 'name="type"'))}${field('Mois', input('name="period" type="month"'))}</div>`, 'mb-4')}<div id="my-requests-table" class="rounded-xl border border-line bg-white"></div>`,
@@ -129,13 +144,27 @@ export function approvalsPage() {
   const pending = scope.filter((request) => request.status === 'pending')
   const todo = pending.filter((request) => canDecideRequest(db, me, request))
   const list = approvalsState.tab === 'todo' ? todo : scope
+
+  // Règle RG-09 : Détection des demandes risquant de faire passer l'équipe sous son effectif minimal
+  const requestsWithQuorumIssues = todo.filter((r) => store.checkApprove(r.id).length > 0)
+  const quorumBanner = requestsWithQuorumIssues.length > 0
+    ? `<div class="mb-4">${alertBox(`${requestsWithQuorumIssues.length} demande(s) en attente entraîne(nt) un risque de rupture de l'effectif minimal (RG-09). Des avertissements sont signalés sur les demandes concernées.`, 'amber', 'Alerte Quorum / Effectif minimal d\'équipe')}</div>`
+    : ''
+
   const actions = (request) => {
     const canDecide = canDecideRequest(db, me, request)
-    return `${request.status === 'pending' ? canDecide ? `${button('Approuver', { size: 'sm', attrs: `data-approve="${request.id}"`, iconName: 'check' })}${button('Refuser', { variant: 'danger', size: 'sm', attrs: `data-reject="${request.id}"` })}` : `<span class="self-center text-xs text-muted">${userOf(db, request.userId)?.role === 'manager' ? 'Traitée par les RH' : 'Traitée par le manager'}</span>` : ''}${isHr && request.status !== 'approved' ? button('', { variant: 'ghost', size: 'sm', attrs: `data-edit-request="${request.id}" aria-label="Modifier"`, iconName: 'edit' }) : ''}${isHr ? button('', { variant: 'ghost', size: 'sm', attrs: `data-delete-request="${request.id}" aria-label="Supprimer"`, iconName: 'trash' }) : ''}`
+    const issues = request.status === 'pending' ? store.checkApprove(request.id) : []
+    const hasQuorumRisk = issues.length > 0
+    return `<div class="flex items-center gap-2">
+      ${hasQuorumRisk ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20" title="Cette demande fait passer l'équipe sous son effectif minimal">${icon('alert', 13)} Sous-effectif (${issues.length} j)</span>` : ''}
+      ${request.status === 'pending' ? canDecide ? `${button('Approuver', { size: 'sm', attrs: `data-approve="${request.id}"`, iconName: 'check' })}${button('Refuser', { variant: 'danger', size: 'sm', attrs: `data-reject="${request.id}"` })}` : `<span class="self-center text-xs text-muted">${userOf(db, request.userId)?.role === 'manager' ? 'Traitée par les RH' : 'Traitée par le manager'}</span>` : ''}
+      ${isHr && request.status !== 'approved' ? button('', { variant: 'ghost', size: 'sm', attrs: `data-edit-request="${request.id}" aria-label="Modifier"`, iconName: 'edit' }) : ''}
+      ${isHr ? button('', { variant: 'ghost', size: 'sm', attrs: `data-delete-request="${request.id}" aria-label="Supprimer"`, iconName: 'trash' }) : ''}
+    </div>`
   }
   const employees = db.users.filter((user) => user.role !== 'hr' && (isHr || user.teamId === me.teamId))
   return {
-    html: `${pageHeader(isHr ? 'Demandes' : 'Demandes à valider', isHr ? 'Vous validez toutes les demandes des managers. Les demandes des employés sont traitées par leur manager.' : 'Vous validez toutes les demandes des employés de votre équipe.')}<div class="mb-4 inline-flex rounded-lg border border-line bg-white p-1 text-sm"><button data-tab="todo" class="cursor-pointer rounded-md px-3 py-1.5 font-medium ${approvalsState.tab === 'todo' ? 'bg-brand-700 text-white' : 'text-muted'}">À traiter (${todo.length})</button><button data-tab="all" class="cursor-pointer rounded-md px-3 py-1.5 font-medium ${approvalsState.tab === 'all' ? 'bg-brand-700 text-white' : 'text-muted'}">Toutes les demandes</button></div>${card(`<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">${field('Employé', select(option('', 'Tous les employés') + employees.map((user) => option(user.id, user.name, approvalsState.employee === user.id)).join(''), 'name="employee"'))}${field('Type', select(option('', 'Tous les types') + Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label, approvalsState.type === value)).join(''), 'name="type"'))}${field('Du', input(`name="from" type="date" value="${approvalsState.from}"`))}${field('Au', input(`name="to" type="date" value="${approvalsState.to}"`))}</div>`, 'mb-4')}${!isHr && pending.some((request) => request.userId === me.id) ? `<div class="mb-4">${alertBox('Votre propre demande ne peut pas être validée par vous : elle est transmise aux RH.', 'blue')}</div>` : ''}${card(requestsTable(list, { actions }), '', false)}`,
+    html: `${pageHeader(isHr ? 'Demandes' : 'Demandes à valider', isHr ? 'Vous validez toutes les demandes des managers. Les demandes des employés sont traitées par leur manager.' : 'Vous validez toutes les demandes des employés de votre équipe.')}<div class="mb-4 inline-flex rounded-lg border border-line bg-white p-1 text-sm"><button data-tab="todo" class="cursor-pointer rounded-md px-3 py-1.5 font-medium ${approvalsState.tab === 'todo' ? 'bg-brand-700 text-white' : 'text-muted'}">À traiter (${todo.length})</button><button data-tab="all" class="cursor-pointer rounded-md px-3 py-1.5 font-medium ${approvalsState.tab === 'all' ? 'bg-brand-700 text-white' : 'text-muted'}">Toutes les demandes</button></div>${card(`<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">${field('Employé', select(option('', 'Tous les employés') + employees.map((user) => option(user.id, user.name, approvalsState.employee === user.id)).join(''), 'name="employee"'))}${field('Type', select(option('', 'Tous les types') + Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label, approvalsState.type === value)).join(''), 'name="type"'))}${field('Du', input(`name="from" type="date" value="${approvalsState.from}"`))}${field('Au', input(`name="to" type="date" value="${approvalsState.to}"`))}</div>`, 'mb-4')}${quorumBanner}${!isHr && pending.some((request) => request.userId === me.id) ? `<div class="mb-4">${alertBox('Votre propre demande ne peut pas être validée par vous : elle est transmise aux RH.', 'blue')}</div>` : ''}${card(requestsTable(list, { actions }), '', false)}`,
     mount(root) {
       root.querySelectorAll('[data-tab]').forEach((node) => node.addEventListener('click', () => { approvalsState.tab = node.dataset.tab; window.dispatchEvent(new Event('app:render')) }))
       root.querySelectorAll('[name=employee],[name=type],[name=from],[name=to]').forEach((node) => node.addEventListener('change', () => { approvalsState[node.name] = node.value; window.dispatchEvent(new Event('app:render')) }))
@@ -153,29 +182,99 @@ function approveRequest(id) {
   if (!issues.length) { store.approve(id); toast({ tone: 'ok', title: 'Demande approuvée', text: `${userOf(store.db, request.userId)?.name} a été notifié(e).` }); return }
   const alternatives = suggestAlternatives(store.db, request)
   showModal({
-    title: 'Effectif minimal non respecté',
+    title: 'Alerte Quorum : Effectif minimal non respecté (RG-09)',
     wide: true,
-    body: `${alertBox(`L'équipe passerait sous son effectif minimal les jours suivants.`, 'amber', `Approuver la demande de ${userOf(store.db, request.userId)?.name} ?`)}<ul class="mt-4 divide-y divide-line rounded-lg border border-line text-sm">${issues.map((day) => `<li class="flex justify-between px-4 py-2.5"><span class="capitalize">${esc(fmtLong(day.date))}</span>${badge(`${day.present} présent(s) sur ${day.min} requis`, 'red')}</li>`).join('')}</ul><div class="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4"><p class="font-semibold text-brand-800">Dates alternatives</p>${alternatives.length ? alternatives.map((item) => `<p class="text-sm">${esc(fmtRange(item.start, item.end))}</p>`).join('') : '<p class="text-sm text-muted">Aucune période alternative trouvée.</p>'}</div>`,
-    footer: `${button('Revenir', { variant: 'secondary', attrs: 'data-modal-cancel' })}${button("Confirmer l'approbation", { attrs: 'data-confirm-approve' })}`,
+    body: `${alertBox(`Cette approbation fait passer l'équipe sous son effectif minimal (${issues.length} jour(s) critique(s)). Confirmer l'approbation ?`, 'amber', `Attention : Risque de sous-effectif pour ${userOf(store.db, request.userId)?.name}`)}<div class="mt-4"><p class="text-xs font-semibold uppercase tracking-wider text-muted mb-2">Jours critiques identifiés</p><ul class="divide-y divide-line rounded-lg border border-line text-sm bg-amber-50/30">${issues.map((day) => `<li class="flex items-center justify-between px-4 py-2.5"><span class="font-medium capitalize text-slate-800">${esc(fmtLong(day.date))}</span>${badge(`${day.present} présent(s) sur ${day.min} requis`, 'red')}</li>`).join('')}</ul></div><div class="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4"><p class="font-semibold text-brand-800 flex items-center gap-1.5">${icon('wand', 16)} Dates alternatives suggérées (RG-10)</p><p class="text-xs text-brand-700 mb-2">Même durée en jours ouvrés garantissant l'effectif minimal :</p><div id="zone-dates-alternatives"><p class="text-sm text-muted">Recherche en cours...</p></div></div>`,
+    footer: `${button('Revenir', { variant: 'secondary', attrs: 'data-modal-cancel' })}${button("Confirmer l'approbation malgré le sous-effectif", { attrs: 'data-confirm-approve' })}`,
     onOpen(root, close) {
       root.querySelector('[data-modal-cancel]').addEventListener('click', close)
-      root.querySelector('[data-confirm-approve]').addEventListener('click', () => { store.approve(id); toast({ tone: 'ok', title: 'Demande approuvée après confirmation' }); close() })
+      root.querySelector('[data-confirm-approve]').addEventListener('click', () => { store.approve(id); toast({ tone: 'ok', title: 'Demande approuvée après confirmation', text: "L'approbation avec dérogation d'effectif a été enregistrée." }); close() })
+      chargerDatesAlternatives(id, request).then(() => {
+        const btn = root.querySelector('[data-choisir-alternative]')
+        if (btn) {
+          btn.addEventListener('click', () => {
+            const newStart = btn.dataset.debut
+            const newEnd = btn.dataset.fin
+            store.commit((db) => ({
+              ...db,
+              reqs: db.reqs.map((r) => (r.id === id ? { ...r, start: newStart, end: newEnd } : r)),
+            }))
+            toast({ tone: 'ok', title: 'Période alternative choisie', text: `Nouvelle période appliquée : du ${newStart} au ${newEnd}` })
+            close()
+          })
+        }
+      })
     },
   })
 }
 
 function rejectRequest(id) {
+  const request = store.db.reqs.find((item) => item.id === id)
+  const owner = userOf(store.db, request?.userId)
   showModal({
     title: 'Refuser la demande',
-    body: field("Motif (communiqué à l'employé)", input('name="reason" autofocus placeholder="Ex. : période de forte activité"')),
+    body: `<div class="space-y-3"><p class="text-sm text-muted">Saisissez le motif du refus pour la demande de <strong>${esc(owner?.name || 'l\'employé')}</strong>. Conformément à la règle <strong>RG-04</strong>, ce motif est obligatoire et lui sera notifié.</p>${field("Motif du refus (obligatoire)", input('name="reason" autofocus placeholder="Ex. : effectif minimal insuffisant sur la période"'))}<p id="reject-error-msg" class="text-xs text-rose-600 hidden font-medium">⚠️ Le motif du refus est obligatoire.</p></div>`,
     footer: `${button('Annuler', { variant: 'secondary', attrs: 'data-modal-cancel' })}${button('Confirmer le refus', { variant: 'danger', attrs: 'data-confirm-reject' })}`,
     onOpen(root, close) {
       root.querySelector('[data-modal-cancel]').addEventListener('click', close)
-      root.querySelector('[data-confirm-reject]').addEventListener('click', () => { store.reject(id, root.querySelector('[name=reason]').value); toast({ tone: 'ok', title: 'Demande refusée' }); close() })
+      root.querySelector('[data-confirm-reject]').addEventListener('click', () => {
+        const inputElem = root.querySelector('[name=reason]')
+        const reason = inputElem ? inputElem.value.trim() : ''
+        const errorElem = root.querySelector('#reject-error-msg')
+        if (!reason) {
+          if (errorElem) errorElem.classList.remove('hidden')
+          if (inputElem) {
+            inputElem.classList.add('border-rose-500')
+            inputElem.focus()
+          }
+          return
+        }
+        store.reject(id, reason)
+        toast({ tone: 'ok', title: 'Demande refusée', text: 'Le motif a été enregistré et notifié au collaborateur.' })
+        close()
+      })
     },
   })
 }
+async function chargerDatesAlternatives(demandeId, request) {
+  const zone = document.getElementById('zone-dates-alternatives')
+  if (!zone) return
 
+  try {
+    const res = await fetch(`/api/demandes/${demandeId}/dates-alternatives`)
+    if (res.ok) {
+      const data = await res.json()
+      if (data.disponible) {
+        zone.innerHTML = `
+          <p class="font-medium text-brand-900">• Du ${esc(data.dateDebut)} au ${esc(data.dateFin)}</p>
+          <button type="button" class="mt-2 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
+                  data-choisir-alternative data-debut="${esc(data.dateDebut)}" data-fin="${esc(data.dateFin)}">
+            Choisir cette période
+          </button>`
+        return
+      }
+      if (data.message) {
+        zone.innerHTML = `<p class="text-sm text-muted">${esc(data.message)}</p>`
+        return
+      }
+    }
+  } catch (e) {
+    // Fallback local si l'API n'est pas joignable ou ID local
+  }
+
+  const alts = request ? suggestAlternatives(store.db, request) : []
+  if (alts.length) {
+    const first = alts[0]
+    zone.innerHTML = `
+      <p class="font-medium text-brand-900">• ${esc(fmtRange(first.start, first.end))} <span class="text-xs text-muted">(${first.shift > 0 ? '+' : ''}${first.shift} j)</span></p>
+      <button type="button" class="mt-2 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
+              data-choisir-alternative data-debut="${esc(first.start)}" data-fin="${esc(first.end)}">
+        Choisir cette période
+      </button>`
+  } else {
+    zone.innerHTML = `<p class="text-sm text-muted">Aucune période alternative disponible.</p>`
+  }
+}
 function editRequest(id) {
   const request = store.db.reqs.find((item) => item.id === id)
   showModal({

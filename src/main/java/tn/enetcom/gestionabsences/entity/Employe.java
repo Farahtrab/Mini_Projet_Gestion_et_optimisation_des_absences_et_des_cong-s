@@ -10,6 +10,7 @@ import tn.enetcom.gestionabsences.entity.enums.RoleEmploye;
 
 @Entity
 @Table(name = "employe")
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties({ "hibernateLazyInitializer", "handler" })
 public class Employe {
 
     @Id
@@ -47,15 +48,20 @@ public class Employe {
     private Equipe equipe;
 
     // Un employé peut déposer plusieurs demandes
+    @com.fasterxml.jackson.annotation.JsonIgnore
     @OneToMany(mappedBy = "employe", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Demande> demandes = new ArrayList<>();
 
     public Employe() {
     }
 
-
     public Employe(String matricule, String nom, String prenom, String email, LocalDate dateEmbauche,
             BigDecimal soldeConge, Equipe equipe) {
+        this(matricule, nom, prenom, email, dateEmbauche, soldeConge, equipe, RoleEmploye.EMPLOYE);
+    }
+
+    public Employe(String matricule, String nom, String prenom, String email, LocalDate dateEmbauche,
+            BigDecimal soldeConge, Equipe equipe, RoleEmploye role) {
         this.matricule = matricule;
         this.nom = nom;
         this.prenom = prenom;
@@ -64,78 +70,64 @@ public class Employe {
         this.soldeConge = soldeConge;
         this.equipe = equipe;
         this.actif = true;
+        this.role = (role != null) ? role : RoleEmploye.EMPLOYE;
     }
-
 
     public Long getId() {
         return id;
     }
 
-
     public void setId(Long id) {
         this.id = id;
     }
-
 
     public String getMatricule() {
         return matricule;
     }
 
-
     public void setMatricule(String matricule) {
         this.matricule = matricule;
     }
-
 
     public String getNom() {
         return nom;
     }
 
-
     public void setNom(String nom) {
         this.nom = nom;
     }
-
 
     public String getPrenom() {
         return prenom;
     }
 
-
     public void setPrenom(String prenom) {
         this.prenom = prenom;
     }
-
 
     public String getEmail() {
         return email;
     }
 
-
     public void setEmail(String email) {
         this.email = email;
     }
-
 
     public LocalDate getDateEmbauche() {
         return dateEmbauche;
     }
 
-
     public void setDateEmbauche(LocalDate dateEmbauche) {
         this.dateEmbauche = dateEmbauche;
     }
-
 
     public BigDecimal getSoldeConge() {
         return soldeConge;
     }
 
-
     public void setSoldeConge(BigDecimal soldeConge) {
         this.soldeConge = soldeConge;
     }
-
 
     public Boolean getActif() {
         return actif;
