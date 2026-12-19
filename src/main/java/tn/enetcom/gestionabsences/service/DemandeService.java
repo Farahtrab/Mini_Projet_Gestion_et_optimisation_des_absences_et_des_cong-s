@@ -10,10 +10,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tn.enetcom.gestionabsences.entity.Demande;
 import tn.enetcom.gestionabsences.entity.Employe;
+import tn.enetcom.gestionabsences.entity.JournalAction;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
 import tn.enetcom.gestionabsences.repository.DemandeRepository;
 import tn.enetcom.gestionabsences.repository.EmployeRepository;
+import tn.enetcom.gestionabsences.repository.JournalActionRepository;
+import tn.enetcom.gestionabsences.service.notification.EmailNotificationService;
 
 @Service
 @Transactional
@@ -22,17 +25,22 @@ public class DemandeService {
     private final DemandeRepository demandeRepository;
     private final EmployeRepository employeRepository;
     private final RegleValidationService validationService;
+    private final JournalActionRepository journalActionRepository;
+    private final EmailNotificationService emailNotificationService;
 
     public DemandeService(DemandeRepository demandeRepository, EmployeRepository employeRepository) {
-        this(demandeRepository, employeRepository, null);
+        this(demandeRepository, employeRepository, null, null, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public DemandeService(DemandeRepository demandeRepository, EmployeRepository employeRepository,
-            RegleValidationService validationService) {
+            RegleValidationService validationService, JournalActionRepository journalActionRepository,
+            EmailNotificationService emailNotificationService) {
         this.demandeRepository = demandeRepository;
         this.employeRepository = employeRepository;
         this.validationService = validationService;
+        this.journalActionRepository = journalActionRepository;
+        this.emailNotificationService = emailNotificationService;
     }
 
     // Consulter toutes les demandes
@@ -114,8 +122,10 @@ public class DemandeService {
             throw new IllegalArgumentException("Une demande refusée ne peut pas être annulée.");
         }
 
+        boolean etaitApprouvee = demande.getStatut() == StatutDemande.APPROUVEE;
+
         // RG-06 : Rétablissement du solde si la demande était approuvée
-        if (demande.getStatut() == StatutDemande.APPROUVEE
+        if (etaitApprouvee
                 && demande.getType() == TypeAbsence.CONGE_PAYE
                 && demande.getDuree() != null
                 && demande.getEmploye() != null) {
@@ -124,7 +134,38 @@ public class DemandeService {
             employeRepository.save(employe);
         }
         demande.setStatut(StatutDemande.ANNULEE);
-        return demandeRepository.save(demande);
+        Demande annulee = demandeRepository.save(demande);
+        journaliserAnnulation(demande, etaitApprouvee);
+        if (etaitApprouvee) {
+            prevenirManagers(demande);
+        }
+        return annulee;
+    }
+
+    private void journaliserAnnulation(Demande demande, boolean etaitApprouvee) {
+        if (journalActionRepository == null) {
+            return;
+        }
+        Employe employe = demande.getEmploye();
+        journalActionRepository.save(new JournalAction(
+                LocalDateTime.now(),
+                employe == null ? "EMPLOYE" : employe.getPrenom() + " " + employe.getNom(),
+                "ANNULATION_CONGE",
+                demande.getReference(),
+                etaitApprouvee ? "Annulation d'une demande approuvée (RG-06)" : "Annulation d'une demande en attente"));
+    }
+
+    // Scénario 7 : prévenir le ou les managers de l'équipe (sauf l'auteur de la demande)
+    private void prevenirManagers(Demande demande) {
+        Employe auteur = demande.getEmploye();
+        if (emailNotificationService == null || auteur == null || auteur.getEquipe() == null) {
+            return;
+        }
+        for (Employe membre : employeRepository.findByEquipeIdAndActifTrue(auteur.getEquipe().getId())) {
+            if (membre.isManager() && !membre.getId().equals(auteur.getId())) {
+                emailNotificationService.notifierAnnulation(demande, membre);
+            }
+        }
     }
 
     // RG-05 & RG-10 : Approbation de la demande et décompte du solde
