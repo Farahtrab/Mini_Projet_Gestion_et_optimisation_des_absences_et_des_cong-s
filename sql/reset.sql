@@ -8,6 +8,24 @@ TRUNCATE TABLE demande;
 TRUNCATE TABLE employe;
 TRUNCATE TABLE jour_ferie;
 TRUNCATE TABLE equipe;
+-- Recréées : leur format a changé quand les trois binômes ont été réunis
+DROP TABLE IF EXISTS journal_action;
+DROP TABLE IF EXISTS utilisateur;
+CREATE TABLE IF NOT EXISTS utilisateur (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    mot_de_passe_hash VARCHAR(255) NOT NULL,
+    role ENUM('EMPLOYE','MANAGER','RH') NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS journal_action (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    action ENUM('ANNULATION','APPROBATION','CREATION','MODIFICATION','OPTIMISATION','REFUS','SUPPRESSION') NOT NULL,
+    auteur_email VARCHAR(255) DEFAULT NULL,
+    date_action DATETIME(6) NOT NULL,
+    demande_id BIGINT DEFAULT NULL,
+    detail VARCHAR(500) DEFAULT NULL,
+    employe_email VARCHAR(255) DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 3. Réactiver les contraintes de clés étrangères
 SET FOREIGN_KEY_CHECKS = 1;
@@ -42,3 +60,11 @@ INSERT INTO demande (id, reference, employe_id, type_absence, date_debut, date_f
 (1, 'DEM-2026-001', 3, 'CONGE_PAYE', '2026-08-10', '2026-08-14', 5.00, 'APPROUVEE', FALSE, 'Congé été 2026', '2026-07-01 10:00:00', '2026-07-05 14:00:00'),
 (2, 'DEM-2026-002', 5, 'CONGE_PAYE', '2026-08-17', '2026-08-21', 5.00, 'APPROUVEE', FALSE, 'Congé été 2026', '2026-07-02 11:00:00', '2026-07-06 09:30:00');
 
+-- Comptes de test : mot de passe « password » pour tous (README)
+INSERT INTO utilisateur (email, mot_de_passe_hash, role) VALUES
+('omar.rh@entreprise.tn', '$2a$10$/PAOgi4xpZeGPJ4yOpEYJOfQNfuzl4whfvspUkSYyaKKKS4D1I78K', 'RH'),
+('nadia.manager@entreprise.tn', '$2a$10$b1pTJdZwpJzy/VXWArpeU.a262pVr8e4XBT1bN92xFMsYKAroTOVO', 'MANAGER'),
+('lea.martin@entreprise.tn', '$2a$10$8epSurUW7hgu6M/uvvmISuo.wf0GN7MTe5NZ/ndhommLFFwLTR6Ta', 'EMPLOYE'),
+('karim.trabelsi@entreprise.tn', '$2a$10$Unfw23HgCGVWKh1mRJq2ruBFxPMzAr8jWgO4Tv6AHulABNkcd0p7m', 'EMPLOYE'),
+('sonia.dridi@entreprise.tn', '$2a$10$FDs8iX/Bk2sGvyLYWTZAf.UnWEeTsVXvMUq8iI8iEcBu3deAlnume', 'EMPLOYE'),
+('paul.dubois@entreprise.tn', '$2a$10$Sk4TFoQymC8yzYduWOtY8OJM5YSRbsVlZlbw25Ngpu7bh.Yp59d5G', 'EMPLOYE');

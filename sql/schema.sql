@@ -64,3 +64,22 @@ CREATE TABLE IF NOT EXISTS demande (
     INDEX idx_demande_statut (statut),
     INDEX idx_demande_employe (employe_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 5. Comptes de connexion : mots de passe hachés avec BCrypt (Binôme A)
+CREATE TABLE IF NOT EXISTS utilisateur (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    mot_de_passe_hash VARCHAR(255) NOT NULL,
+    role ENUM('EMPLOYE','MANAGER','RH') NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 6. Journal des actions (Binôme A)
+CREATE TABLE IF NOT EXISTS journal_action (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    action ENUM('ANNULATION','APPROBATION','CREATION','MODIFICATION','OPTIMISATION','REFUS','SUPPRESSION') NOT NULL,
+    auteur_email VARCHAR(255) DEFAULT NULL,
+    date_action DATETIME(6) NOT NULL,
+    demande_id BIGINT DEFAULT NULL,
+    detail VARCHAR(500) DEFAULT NULL,
+    employe_email VARCHAR(255) DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,13 +1,13 @@
 import {
-  MAX_PAID_CONSECUTIVE, NEEDS_PROOF, NOTICE_DAYS, ROLE_LABEL, SENSITIVE, TYPE_LABEL, addDays, canDecideRequest,
-  coverageIssues, dow, fmt, fmtLong, fmtRange, isWorking, members, monthDays, monthLabel, suggestAlternatives,
-  teamOf, todayStr, userOf, validateEntry, workingDays,
+  MAX_PAID_CONSECUTIVE, NEEDS_PROOF, NOTICE_DAYS, SENSITIVE, TYPE_LABEL, addDays, coverageIssues, dow, fmt, fmtLong,
+  fmtRange, fmtTime, isWorking, members, monthDays, monthLabel, teamOf, todayStr, userOf, validateEntry, workingDays,
 } from '../core.js'
 import { store } from '../store.js'
 import {
-  alertBox, avatar, badge, button, card, esc, field, icon, input, option, pageHeader, select, showModal, toast,
+  alertBox, avatar, badge, button, card, esc, field, icon, input, option, pageHeader, select, showModal, table, td, toast,
 } from '../ui.js'
 import { canSeeMotive, openRequestDetail, requestsTable, typeLabel } from '../common.js'
+import { TYPE_LIBELLE, api, confirmer, etatChargement, jours, lire, ouvrirFormulaire } from '../serveur.js'
 
 const calendarState = { ym: '2027-07', teamId: '', showPending: true }
 const approvalsState = { tab: 'todo', employee: '', type: '', from: '', to: '' }
@@ -16,10 +16,11 @@ export function newRequestPage() {
   const { db, me } = store
   const isHr = me.role === 'hr'
   const employees = db.users.filter((user) => user.role !== 'hr')
+  const aujourdhui = todayStr()
   const employeeControl = isHr ? field('Employé', select(employees.map((user) => option(user.id, user.name)).join(''), 'name="userId"')) : `<input type="hidden" name="userId" value="${me.id}">`
   const typeOptions = Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label)).join('')
   return {
-    html: `${pageHeader(isHr ? 'Saisir une absence' : 'Nouvelle demande', "Les règles de gestion sont vérifiées à l'enregistrement. Seuls les jours ouvrés sont comptés.")}<div class="grid gap-6 lg:grid-cols-[1fr_340px]">${card(`<form id="request-form" class="space-y-5">${employeeControl}${field("Type d'absence", select(typeOptions, 'name="type"'))}<div class="grid gap-4 sm:grid-cols-2">${field('Date de début', input('name="start" type="date" required'))}${field('Date de fin', input('name="end" type="date" required'))}</div><div id="proof-fields" class="hidden rounded-lg border border-line bg-slate-50 p-4"><label class="flex cursor-pointer items-center gap-3 text-sm font-medium"><input name="proof" type="checkbox" class="size-4 accent-brand-700">Justificatif fourni</label><div class="mt-3">${field('Référence du justificatif', input('name="proofRef" disabled placeholder="certificat médical n° …"'), "Visible uniquement du manager de l'équipe et des RH.")}</div></div>${isHr ? `<label id="historical-field" class="flex cursor-pointer items-start gap-3 text-sm"><input name="historical" type="checkbox" class="mt-0.5 size-4 accent-brand-700"><span><span class="font-medium">Saisie historique approuvée</span><span class="block text-xs text-muted">Enregistre un congé déjà accordé, sans délai de prévenance ni décompte du solde.</span></span></label>` : ''}<div id="request-errors"></div><div class="flex justify-end gap-2 border-t border-line pt-4">${button('Annuler', { variant: 'secondary', attrs: `type="button" data-route="${isHr ? '/' : '/mine'}"` })}${button('Envoyer la demande', { attrs: 'type="submit" id="submit-request"' })}</div></form>`)}<aside class="space-y-4">${card(`<h2 class="font-bold">Récapitulatif</h2><div id="request-summary" class="mt-3 text-sm text-muted">Sélectionnez une période.</div>`)}<div id="request-preview"></div><div id="coverage-hint"></div>${card(`<h2 class="text-sm font-bold">Règles applicables</h2><ul class="mt-2 space-y-1.5 text-[13px] text-muted"><li>Congé payé : délai de ${NOTICE_DAYS} jours, ${MAX_PAID_CONSECUTIVE} jours ouvrés maximum, décompté du solde.</li><li>Maladie, naissance, décès : déclaration sans délai, justificatif obligatoire, puis validation.</li><li>Congé sans solde : sans décompte.</li></ul>`)}</aside></div>`,
+    html: `${pageHeader(isHr ? 'Saisir une absence' : 'Nouvelle demande', "Les règles de gestion sont vérifiées à l'enregistrement. Seuls les jours ouvrés sont comptés.")}<div class="grid gap-6 lg:grid-cols-[1fr_340px]">${card(`<form id="request-form" class="space-y-5">${employeeControl}${field("Type d'absence", select(typeOptions, 'name="type"'))}<div class="grid gap-4 sm:grid-cols-2">${field('Date de début', input('name="start" type="date" required'))}${field('Date de fin', input('name="end" type="date" required'))}</div><div id="proof-fields" class="hidden rounded-lg border border-line bg-slate-50 p-4"><label class="flex cursor-pointer items-center gap-3 text-sm font-medium"><input name="proof" type="checkbox" class="size-4 accent-brand-700">Justificatif fourni</label><div class="mt-3">${field('Référence du justificatif', input('name="proofRef" disabled placeholder="certificat médical n° …"'), "Visible uniquement du manager de l'équipe et des RH.")}</div></div>${isHr ? `<label id="historical-field" class="flex cursor-pointer items-start gap-3 text-sm"><input name="historical" type="checkbox" class="mt-0.5 size-4 accent-brand-700"><span><span class="font-medium">Saisie historique approuvée</span><span class="block text-xs text-muted">Enregistre un congé déjà accordé et terminé (avant le ${fmt(aujourdhui)}), sans délai de prévenance ni décompte du solde.</span></span></label>` : ''}<div id="request-errors"></div><div class="flex justify-end gap-2 border-t border-line pt-4">${button('Annuler', { variant: 'secondary', attrs: `type="button" data-route="${isHr ? '/' : '/mine'}"` })}${button('Envoyer la demande', { attrs: 'type="submit" id="submit-request"' })}</div></form>`)}<aside class="space-y-4">${card(`<h2 class="font-bold">Récapitulatif</h2><div id="request-summary" class="mt-3 text-sm text-muted">Sélectionnez une période.</div>`)}<div id="request-preview"></div><div id="coverage-hint"></div>${card(`<h2 class="text-sm font-bold">Règles applicables</h2><ul class="mt-2 space-y-1.5 text-[13px] text-muted"><li>Congé payé : délai de ${NOTICE_DAYS} jours, ${MAX_PAID_CONSECUTIVE} jours ouvrés maximum, décompté du solde.</li><li>Maladie, naissance, décès : déclaration sans délai, justificatif obligatoire, puis validation.</li><li>Congé sans solde : sans décompte.</li></ul>`)}</aside></div>`,
     mount(root) {
       const form = root.querySelector('#request-form')
       const type = form.elements.type
@@ -64,39 +65,16 @@ export function newRequestPage() {
       form.addEventListener('input', update)
       form.addEventListener('change', update)
       proof.addEventListener('change', () => { proofRef.disabled = !proof.checked; if (!proof.checked) proofRef.value = '' })
-      form.addEventListener('submit', (event) => {
+      form.addEventListener('submit', async (event) => {
         event.preventDefault()
         const params = { userId: form.elements.userId.value, type: type.value, start: start.value, end: end.value || start.value, proof: proof.checked, proofRef: proofRef.value, historical: historical?.checked || false }
-        // Envoi asynchrone à l'API Spring Boot (DemandeController)
-        const typeMap = {
-          paid: 'CONGE_PAYE',
-          unpaid: 'CONGE_SANS_SOLDE',
-          sick: 'MALADIE',
-          birth: 'CONGE_NAISSANCE',
-          death: 'CONGE_DECES'
-        }
-        try {
-          fetch('/api/demandes', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              employe: { id: parseInt(params.userId) || 1 },
-              type: typeMap[params.type] || 'CONGE_PAYE',
-              dateDebut: params.start,
-              dateFin: params.end,
-              justificatifFourni: !!params.proof,
-              referenceJustificatif: params.proofRef || '',
-              motif: 'Demande saisie via formulaire web'
-            })
-          }).catch((err) => console.log('Info backend API:', err))
-        } catch (e) {
-          console.warn('Backend non disponible:', e)
-        }
-
-        const result = store.submit(params)
+        const envoyer = root.querySelector('#submit-request')
+        envoyer.disabled = true
+        const result = await store.submit(params)
+        envoyer.disabled = false
         if (result.ok) {
           toast({ tone: 'ok', title: params.historical ? 'Absence enregistrée' : 'Demande envoyée', text: params.historical ? '' : 'Le valideur autorisé a été notifié par e-mail.' })
-          location.hash = isHr ? '/approvals' : '/mine'
+          location.hash = isHr ? '/calendar' : '/mine'
         } else {
           root.querySelector('#request-errors').innerHTML = alertBox(`<ul class="list-disc pl-5">${result.errors.map((error) => `<li>${esc(error)}</li>`).join('')}</ul>`, 'red', 'Demande refusée à la saisie')
           toast({ tone: 'err', title: 'Demande refusée', text: result.errors[0] })
@@ -119,14 +97,16 @@ export function myRequestsPage() {
       : ''
     root.querySelector('#my-requests-table').innerHTML = requestsTable(list, { showUser: false, actions })
     root.querySelectorAll('[data-cancel]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
+      btn.addEventListener('click', async (e) => {
         e.stopPropagation()
-        const id = btn.dataset.cancel
-        if (confirm('Voulez-vous vraiment annuler cette demande ?')) {
-          store.cancel(id)
-          fetch(`/api/demandes/${id}/annuler`, { method: 'PATCH' }).catch(() => { })
+        if (!confirm('Voulez-vous vraiment annuler cette demande ?')) return
+        btn.disabled = true
+        try {
+          await store.cancel(btn.dataset.cancel)
           toast({ tone: 'ok', title: 'Demande annulée', text: 'Aucun impact sur votre solde.' })
-          renderRows(root)
+        } catch (erreur) {
+          btn.disabled = false
+          toast({ tone: 'err', title: 'Annulation impossible', text: erreur.message })
         }
       })
     })
@@ -137,164 +117,134 @@ export function myRequestsPage() {
   }
 }
 
+// Validation des demandes (M2) : maquette branchée sur /api/validations (manager)
+// et /api/validations-rh (RH : demandes des managers). L'alerte d'effectif minimal (RG-09) et les
+// dates alternatives (RG-10) viennent des règles du binôme B.
 export function approvalsPage() {
   const { db, me } = store
   const isHr = me.role === 'hr'
-  const scope = db.reqs.filter((request) => (isHr || userOf(db, request.userId)?.teamId === me.teamId) && (!approvalsState.employee || request.userId === approvalsState.employee) && (!approvalsState.type || request.type === approvalsState.type) && (!approvalsState.from || request.end >= approvalsState.from) && (!approvalsState.to || request.start <= approvalsState.to))
-  const pending = scope.filter((request) => request.status === 'pending')
-  const todo = pending.filter((request) => canDecideRequest(db, me, request))
-  const list = approvalsState.tab === 'todo' ? todo : scope
+  const url = isHr ? '/api/validations-rh' : '/api/validations'
+  const demandes = lire(url)
+  const mesDemandes = isHr ? { data: [], erreur: '', chargement: false } : lire('/api/validations/mes-demandes')
+  const entete = pageHeader(isHr ? 'Demandes' : 'Demandes à valider', isHr ? 'Vous validez toutes les demandes des managers. Les demandes des employés sont traitées par leur manager.' : 'Vous validez toutes les demandes des employés de votre équipe.')
+  const attente = etatChargement(demandes, mesDemandes)
+  if (attente) return { html: `${entete}${card(attente)}` }
 
-  // Règle RG-09 : Détection des demandes risquant de faire passer l'équipe sous son effectif minimal
-  const requestsWithQuorumIssues = todo.filter((r) => store.checkApprove(r.id).length > 0)
-  const quorumBanner = requestsWithQuorumIssues.length > 0
-    ? `<div class="mb-4">${alertBox(`${requestsWithQuorumIssues.length} demande(s) en attente entraîne(nt) un risque de rupture de l'effectif minimal (RG-09). Des avertissements sont signalés sur les demandes concernées.`, 'amber', 'Alerte Quorum / Effectif minimal d\'équipe')}</div>`
-    : ''
+  const scope = demandes.data.filter((d) => (!approvalsState.employee || String(d.employeId) === approvalsState.employee) && (!approvalsState.type || d.type === approvalsState.type) && (!approvalsState.from || d.dateFin >= approvalsState.from) && (!approvalsState.to || d.dateDebut <= approvalsState.to))
+  const todo = demandes.data.filter((d) => !d.propreDemande)
+  const critiques = new Map(todo.map((d) => [d.id, lire(urlJoursCritiques(d.id))]))
+  const enSousEffectif = todo.filter((d) => critiques.get(d.id).data?.length)
+  const bandeauEffectif = enSousEffectif.length ? `<div class="mb-4">${alertBox(`${enSousEffectif.length} demande(s) en attente ferai(en)t passer l'équipe sous son effectif minimal (RG-09). Elles sont signalées ci-dessous.`, 'amber', "Alerte effectif minimal de l'équipe")}</div>` : ''
+  const employes = [...new Map(demandes.data.map((d) => [d.employeId, d.employeNom])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'fr'))
+  const rows = scope.map((d) => `<tr class="hover:bg-slate-50/70">
+    ${td(`<span class="flex items-center gap-2 font-medium">${avatar(d.employeNom, 26)}${esc(d.employeNom)}${d.propreDemande ? badge('Vous', 'brand') : isHr ? badge('Manager', 'brand') : ''}</span>`)}
+    ${td(esc(TYPE_LIBELLE[d.type] || d.type))}
+    ${td(esc(fmtRange(d.dateDebut, d.dateFin)), 'whitespace-nowrap')}
+    ${td(`<span class="font-medium">${jours(d.duree)}</span>${d.type === 'CONGE_PAYE' ? `<span class="block text-xs text-muted">solde ${jours(d.soldeEmploye)}</span>` : ''}`, 'whitespace-nowrap')}
+    ${td(d.justificatifFourni ? `${badge('Fourni', 'green')}${d.referenceJustificatif ? `<span class="mt-0.5 block text-xs text-muted">${esc(d.referenceJustificatif)}</span>` : ''}` : '<span class="text-muted">—</span>')}
+    ${td(`<span title="${esc(fmtTime(d.dateCreation))}">${esc(fmt(d.dateCreation.slice(0, 10)))}</span>${d.motif ? `<span class="block max-w-sm truncate text-xs text-muted" title="${esc(d.motif)}">${esc(d.motif)}</span>` : ''}`)}
+    ${td(d.propreDemande ? '<span class="text-xs text-muted">Traitée par les RH</span>' : `<div class="flex items-center justify-end gap-2">${critiques.get(d.id)?.data?.length ? badge(`Sous-effectif (${critiques.get(d.id).data.length} j)`, 'amber') : ''}${button('Approuver', { size: 'sm', attrs: `data-approve="${d.id}"`, iconName: 'check' })}${button('Refuser', { variant: 'danger', size: 'sm', attrs: `data-reject="${d.id}"` })}</div>`, 'text-right')}
+  </tr>`).join('')
 
-  const actions = (request) => {
-    const canDecide = canDecideRequest(db, me, request)
-    const issues = request.status === 'pending' ? store.checkApprove(request.id) : []
-    const hasQuorumRisk = issues.length > 0
-    return `<div class="flex items-center gap-2">
-      ${hasQuorumRisk ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20" title="Cette demande fait passer l'équipe sous son effectif minimal">${icon('alert', 13)} Sous-effectif (${issues.length} j)</span>` : ''}
-      ${request.status === 'pending' ? canDecide ? `${button('Approuver', { size: 'sm', attrs: `data-approve="${request.id}"`, iconName: 'check' })}${button('Refuser', { variant: 'danger', size: 'sm', attrs: `data-reject="${request.id}"` })}` : `<span class="self-center text-xs text-muted">${userOf(db, request.userId)?.role === 'manager' ? 'Traitée par les RH' : 'Traitée par le manager'}</span>` : ''}
-      ${isHr && request.status !== 'approved' ? button('', { variant: 'ghost', size: 'sm', attrs: `data-edit-request="${request.id}" aria-label="Modifier"`, iconName: 'edit' }) : ''}
-      ${isHr ? button('', { variant: 'ghost', size: 'sm', attrs: `data-delete-request="${request.id}" aria-label="Supprimer"`, iconName: 'trash' }) : ''}
-    </div>`
-  }
-  const employees = db.users.filter((user) => user.role !== 'hr' && (isHr || user.teamId === me.teamId))
+  // Manager : refus des RH sur ses propres demandes (30 derniers jours).
+  const limite = Date.now() - 30 * 864e5
+  const refus = mesDemandes.data.filter((d) => d.statut === 'REFUSEE' && d.dateDecision && new Date(d.dateDecision).getTime() >= limite)
+  const bandeauRefus = refus.length ? `<div class="mb-4">${alertBox(refus.map((d) => `Votre demande (${esc(fmtRange(d.dateDebut, d.dateFin))}) a été refusée par les RH${d.commentaireDecision ? ` : « ${esc(d.commentaireDecision)} »` : ''}.`).join('<br>'), 'red', refus.length > 1 ? 'Demandes refusées' : 'Demande refusée')}</div>` : ''
+  const choixEmploye = option('', isHr ? 'Tous les managers' : 'Tous les employés') + employes.map(([id, nom]) => option(id, nom, approvalsState.employee === String(id))).join('')
+  const choixType = option('', 'Tous les types') + Object.entries(TYPE_LIBELLE).map(([value, label]) => option(value, label, approvalsState.type === value)).join('')
+
+  const onglets = `<div class="mb-4 inline-flex rounded-lg border border-line bg-white p-1 text-sm"><button data-tab="todo" class="cursor-pointer rounded-md px-3 py-1.5 font-medium ${approvalsState.tab === 'todo' ? 'bg-brand-700 text-white' : 'text-muted'}">À traiter (${todo.length})</button><button data-tab="all" class="cursor-pointer rounded-md px-3 py-1.5 font-medium ${approvalsState.tab === 'all' ? 'bg-brand-700 text-white' : 'text-muted'}">Toutes les demandes</button></div>`
+  const changerOnglet = (root) => root.querySelectorAll('[data-tab]').forEach((node) => node.addEventListener('click', () => { approvalsState.tab = node.dataset.tab; window.dispatchEvent(new Event('app:render')) }))
+  if (approvalsState.tab === 'all') return { html: `${entete}${onglets}${card(requestsTable(db.reqs), '', false)}`, mount: changerOnglet }
+
   return {
-    html: `${pageHeader(isHr ? 'Demandes' : 'Demandes à valider', isHr ? 'Vous validez toutes les demandes des managers. Les demandes des employés sont traitées par leur manager.' : 'Vous validez toutes les demandes des employés de votre équipe.')}<div class="mb-4 inline-flex rounded-lg border border-line bg-white p-1 text-sm"><button data-tab="todo" class="cursor-pointer rounded-md px-3 py-1.5 font-medium ${approvalsState.tab === 'todo' ? 'bg-brand-700 text-white' : 'text-muted'}">À traiter (${todo.length})</button><button data-tab="all" class="cursor-pointer rounded-md px-3 py-1.5 font-medium ${approvalsState.tab === 'all' ? 'bg-brand-700 text-white' : 'text-muted'}">Toutes les demandes</button></div>${card(`<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">${field('Employé', select(option('', 'Tous les employés') + employees.map((user) => option(user.id, user.name, approvalsState.employee === user.id)).join(''), 'name="employee"'))}${field('Type', select(option('', 'Tous les types') + Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label, approvalsState.type === value)).join(''), 'name="type"'))}${field('Du', input(`name="from" type="date" value="${approvalsState.from}"`))}${field('Au', input(`name="to" type="date" value="${approvalsState.to}"`))}</div>`, 'mb-4')}${quorumBanner}${!isHr && pending.some((request) => request.userId === me.id) ? `<div class="mb-4">${alertBox('Votre propre demande ne peut pas être validée par vous : elle est transmise aux RH.', 'blue')}</div>` : ''}${card(requestsTable(list, { actions }), '', false)}`,
+    html: `${entete}${onglets}${card(`<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">${field(isHr ? 'Manager' : 'Employé', select(choixEmploye, 'name="employee"'))}${field('Type', select(choixType, 'name="type"'))}${field('Du', input(`name="from" type="date" value="${approvalsState.from}"`))}${field('Au', input(`name="to" type="date" value="${approvalsState.to}"`))}</div>`, 'mb-4')}${bandeauEffectif}${bandeauRefus}${demandes.data.some((d) => d.propreDemande) ? `<div class="mb-4">${alertBox('Votre propre demande ne peut pas être validée par vous : elle est transmise aux RH.', 'blue')}</div>` : ''}${card(table([isHr ? 'Manager' : 'Employé', 'Type', 'Période', 'Durée', 'Justificatif', 'Déposée le', ''], rows, isHr ? 'Aucune demande de manager en attente.' : 'Aucune demande en attente dans votre équipe.'), '', false)}<p class="mt-3 text-xs text-muted">Un congé payé approuvé est décompté du solde de l'employé.</p>`,
     mount(root) {
-      root.querySelectorAll('[data-tab]').forEach((node) => node.addEventListener('click', () => { approvalsState.tab = node.dataset.tab; window.dispatchEvent(new Event('app:render')) }))
+      changerOnglet(root)
+      const trouver = (id) => demandes.data.find((d) => d.id === Number(id))
       root.querySelectorAll('[name=employee],[name=type],[name=from],[name=to]').forEach((node) => node.addEventListener('change', () => { approvalsState[node.name] = node.value; window.dispatchEvent(new Event('app:render')) }))
-      root.querySelectorAll('[data-approve]').forEach((node) => node.addEventListener('click', () => approveRequest(node.dataset.approve)))
-      root.querySelectorAll('[data-reject]').forEach((node) => node.addEventListener('click', () => rejectRequest(node.dataset.reject)))
-      root.querySelectorAll('[data-delete-request]').forEach((node) => node.addEventListener('click', () => { if (confirm('Supprimer définitivement cette demande ?')) { store.removeReq(node.dataset.deleteRequest); toast({ tone: 'ok', title: 'Demande supprimée' }) } }))
-      root.querySelectorAll('[data-edit-request]').forEach((node) => node.addEventListener('click', () => editRequest(node.dataset.editRequest)))
+      root.querySelectorAll('[data-approve]').forEach((node) => node.addEventListener('click', () => approveRequest(url, trouver(node.dataset.approve))))
+      root.querySelectorAll('[data-reject]').forEach((node) => node.addEventListener('click', () => rejectRequest(url, trouver(node.dataset.reject))))
     },
   }
 }
 
-function approveRequest(id) {
-  const request = store.db.reqs.find((item) => item.id === id)
-  const issues = store.checkApprove(id)
-  if (!issues.length) { store.approve(id); toast({ tone: 'ok', title: 'Demande approuvée', text: `${userOf(store.db, request.userId)?.name} a été notifié(e).` }); return }
-  const alternatives = suggestAlternatives(store.db, request)
-  showModal({
-    title: 'Alerte Quorum : Effectif minimal non respecté (RG-09)',
-    wide: true,
-    body: `${alertBox(`Cette approbation fait passer l'équipe sous son effectif minimal (${issues.length} jour(s) critique(s)). Confirmer l'approbation ?`, 'amber', `Attention : Risque de sous-effectif pour ${userOf(store.db, request.userId)?.name}`)}<div class="mt-4"><p class="text-xs font-semibold uppercase tracking-wider text-muted mb-2">Jours critiques identifiés</p><ul class="divide-y divide-line rounded-lg border border-line text-sm bg-amber-50/30">${issues.map((day) => `<li class="flex items-center justify-between px-4 py-2.5"><span class="font-medium capitalize text-slate-800">${esc(fmtLong(day.date))}</span>${badge(`${day.present} présent(s) sur ${day.min} requis`, 'red')}</li>`).join('')}</ul></div><div class="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4"><p class="font-semibold text-brand-800 flex items-center gap-1.5">${icon('wand', 16)} Dates alternatives suggérées (RG-10)</p><p class="text-xs text-brand-700 mb-2">Même durée en jours ouvrés garantissant l'effectif minimal :</p><div id="zone-dates-alternatives"><p class="text-sm text-muted">Recherche en cours...</p></div></div>`,
-    footer: `${button('Revenir', { variant: 'secondary', attrs: 'data-modal-cancel' })}${button("Confirmer l'approbation malgré le sous-effectif", { attrs: 'data-confirm-approve' })}`,
-    onOpen(root, close) {
-      root.querySelector('[data-modal-cancel]').addEventListener('click', close)
-      root.querySelector('[data-confirm-approve]').addEventListener('click', () => { store.approve(id); toast({ tone: 'ok', title: 'Demande approuvée après confirmation', text: "L'approbation avec dérogation d'effectif a été enregistrée." }); close() })
-      chargerDatesAlternatives(id, request).then(() => {
-        const btn = root.querySelector('[data-choisir-alternative]')
-        if (btn) {
-          btn.addEventListener('click', () => {
-            const newStart = btn.dataset.debut
-            const newEnd = btn.dataset.fin
-            store.commit((db) => ({
-              ...db,
-              reqs: db.reqs.map((r) => (r.id === id ? { ...r, start: newStart, end: newEnd } : r)),
-            }))
-            toast({ tone: 'ok', title: 'Période alternative choisie', text: `Nouvelle période appliquée : du ${newStart} au ${newEnd}` })
-            close()
-          })
-        }
-      })
-    },
-  })
-}
+const urlJoursCritiques = (id) => `/api/demandes/${id}/jours-critiques`
+const apresDecision = () => store.actualiser()
+const resumeDemande = (d) => `${esc(TYPE_LIBELLE[d.type] || d.type)}, ${esc(fmtRange(d.dateDebut, d.dateFin))}`
+const decompte = (d) => d.type === 'CONGE_PAYE' ? `<p class="mt-2 text-xs text-muted">${jours(d.duree)} seront décomptés du solde (${jours(d.soldeEmploye)} actuellement).</p>` : ''
 
-function rejectRequest(id) {
-  const request = store.db.reqs.find((item) => item.id === id)
-  const owner = userOf(store.db, request?.userId)
-  showModal({
-    title: 'Refuser la demande',
-    body: `<div class="space-y-3"><p class="text-sm text-muted">Saisissez le motif du refus pour la demande de <strong>${esc(owner?.name || 'l\'employé')}</strong>. Conformément à la règle <strong>RG-04</strong>, ce motif est obligatoire et lui sera notifié.</p>${field("Motif du refus (obligatoire)", input('name="reason" autofocus placeholder="Ex. : effectif minimal insuffisant sur la période"'))}<p id="reject-error-msg" class="text-xs text-rose-600 hidden font-medium">⚠️ Le motif du refus est obligatoire.</p></div>`,
-    footer: `${button('Annuler', { variant: 'secondary', attrs: 'data-modal-cancel' })}${button('Confirmer le refus', { variant: 'danger', attrs: 'data-confirm-reject' })}`,
-    onOpen(root, close) {
-      root.querySelector('[data-modal-cancel]').addEventListener('click', close)
-      root.querySelector('[data-confirm-reject]').addEventListener('click', () => {
-        const inputElem = root.querySelector('[name=reason]')
-        const reason = inputElem ? inputElem.value.trim() : ''
-        const errorElem = root.querySelector('#reject-error-msg')
-        if (!reason) {
-          if (errorElem) errorElem.classList.remove('hidden')
-          if (inputElem) {
-            inputElem.classList.add('border-rose-500')
-            inputElem.focus()
-          }
-          return
-        }
-        store.reject(id, reason)
-        toast({ tone: 'ok', title: 'Demande refusée', text: 'Le motif a été enregistré et notifié au collaborateur.' })
-        close()
-      })
-    },
-  })
-}
-async function chargerDatesAlternatives(demandeId, request) {
-  const zone = document.getElementById('zone-dates-alternatives')
-  if (!zone) return
-
+async function approveRequest(url, d) {
+  let critiques
   try {
-    const res = await fetch(`/api/demandes/${demandeId}/dates-alternatives`)
-    if (res.ok) {
-      const data = await res.json()
-      if (data.disponible) {
-        zone.innerHTML = `
-          <p class="font-medium text-brand-900">• Du ${esc(data.dateDebut)} au ${esc(data.dateFin)}</p>
-          <button type="button" class="mt-2 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
-                  data-choisir-alternative data-debut="${esc(data.dateDebut)}" data-fin="${esc(data.dateFin)}">
-            Choisir cette période
-          </button>`
-        return
-      }
-      if (data.message) {
-        zone.innerHTML = `<p class="text-sm text-muted">${esc(data.message)}</p>`
-        return
-      }
-    }
-  } catch (e) {
-    // Fallback local si l'API n'est pas joignable ou ID local
+    critiques = await api('GET', urlJoursCritiques(d.id))
+  } catch (erreur) {
+    toast({ tone: 'err', title: 'Vérification impossible', text: erreur.message })
+    return
   }
-
-  const alts = request ? suggestAlternatives(store.db, request) : []
-  if (alts.length) {
-    const first = alts[0]
-    zone.innerHTML = `
-      <p class="font-medium text-brand-900">• ${esc(fmtRange(first.start, first.end))} <span class="text-xs text-muted">(${first.shift > 0 ? '+' : ''}${first.shift} j)</span></p>
-      <button type="button" class="mt-2 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
-              data-choisir-alternative data-debut="${esc(first.start)}" data-fin="${esc(first.end)}">
-        Choisir cette période
-      </button>`
-  } else {
-    zone.innerHTML = `<p class="text-sm text-muted">Aucune période alternative disponible.</p>`
-  }
+  if (critiques.length) { approuverMalgreSousEffectif(url, d, critiques); return }
+  confirmer({
+    titre: 'Approuver la demande',
+    message: `<p>Approuver la demande de <b>${esc(d.employeNom)}</b> (${resumeDemande(d)}) ?</p>${decompte(d)}`,
+    bouton: button('Approuver', { iconName: 'check', attrs: 'data-confirm' }),
+    envoyer: () => api('POST', `${url}/${d.id}/approuver`),
+    succes: 'Demande approuvée',
+    apres: apresDecision,
+  })
 }
-function editRequest(id) {
-  const request = store.db.reqs.find((item) => item.id === id)
-  showModal({
-    title: 'Modifier la demande',
-    body: `<form id="edit-request" class="space-y-4">${alertBox('Une demande approuvée doit être annulée avant modification.', 'blue')}${field("Type d'absence", select(Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label, request.type === value)).join(''), 'name="type"'))}<div class="grid grid-cols-2 gap-3">${field('Date de début', input(`name="start" type="date" required value="${request.start}"`))}${field('Date de fin', input(`name="end" type="date" required value="${request.end}"`))}</div>${NEEDS_PROOF.includes(request.type) ? field('Référence du justificatif', input(`name="proofRef" required value="${esc(request.proofRef || '')}"`)) : ''}</form>`,
-    footer: `${button('Annuler', { variant: 'secondary', attrs: 'data-modal-cancel' })}${button('Enregistrer', { attrs: 'form="edit-request" type="submit"' })}`,
-    onOpen(root, close) {
-      root.querySelector('[data-modal-cancel]').addEventListener('click', close)
-      root.querySelector('#edit-request').addEventListener('submit', (event) => {
-        event.preventDefault(); const data = new FormData(event.currentTarget)
-        store.updateReq(id, { type: data.get('type'), start: data.get('start'), end: data.get('end'), proofRef: data.get('proofRef') || request.proofRef })
-        toast({ tone: 'ok', title: 'Demande modifiée' }); close()
-      })
-    },
+
+/** RG-09 : la liste des jours en sous-effectif est montrée, et le serveur exige une confirmation explicite. */
+function approuverMalgreSousEffectif(url, d, critiques) {
+  const equipe = userOf(store.db, String(d.employeId))?.teamId
+  const presences = new Map(coverageIssues(store.db, equipe, String(d.employeId), critiques, String(d.id)).map((jour) => [jour.date, jour]))
+  const lignes = critiques.map((jour) => {
+    const presence = presences.get(jour)
+    return `<li class="flex items-center justify-between px-4 py-2.5"><span class="font-medium capitalize">${esc(fmtLong(jour))}</span>${badge(presence ? `${presence.present} présent(s) sur ${presence.min} requis` : 'Sous-effectif', 'red')}</li>`
+  }).join('')
+  confirmer({
+    titre: 'Effectif minimal non respecté (RG-09)',
+    message: `${alertBox(`Cette approbation fait passer l'équipe sous son effectif minimal (${critiques.length} jour(s)).`, 'amber', `Approuver la demande de ${esc(d.employeNom)} ?`)}<p class="mt-3">${resumeDemande(d)}</p>${decompte(d)}<ul class="mt-4 divide-y divide-line rounded-lg border border-line">${lignes}</ul><div class="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4"><p class="font-semibold text-brand-800">Dates alternatives suggérées (RG-10)</p><p class="mb-2 text-xs text-brand-700">Même durée en jours ouvrés, effectif minimal respecté.</p><div id="zone-dates-alternatives" class="text-muted">Recherche en cours…</div></div>`,
+    bouton: button("Confirmer l'approbation", { iconName: 'check', attrs: 'data-confirm' }),
+    envoyer: () => api('POST', `${url}/${d.id}/approuver?confirmer=true`),
+    succes: 'Demande approuvée après confirmation',
+    apres: apresDecision,
+  })
+  chargerDatesAlternatives(url, d)
+}
+
+async function chargerDatesAlternatives(url, d) {
+  let html
+  let periode = null
+  try {
+    const reponse = await api('GET', `/api/demandes/${d.id}/dates-alternatives`)
+    periode = reponse.disponible ? fmtRange(reponse.dateDebut, reponse.dateFin) : null
+    html = periode
+      ? `<p class="font-medium text-brand-900">${esc(periode)}</p>${button('Refuser en proposant ces dates', { variant: 'secondary', size: 'sm', attrs: 'data-proposer', className: 'mt-2' })}`
+      : esc(reponse.message)
+  } catch (erreur) {
+    html = esc(erreur.message)
+  }
+  const zone = document.getElementById('zone-dates-alternatives')
+  if (!zone) return // fenêtre fermée entre-temps
+  zone.innerHTML = html
+  zone.querySelector('[data-proposer]')?.addEventListener('click', () => rejectRequest(url, d, `Effectif minimal non respecté. Dates possibles : ${periode}.`))
+}
+
+function rejectRequest(url, d, motif = '') {
+  ouvrirFormulaire({
+    titre: 'Refuser la demande',
+    corps: `<p class="text-sm text-muted">Saisissez le motif du refus pour la demande de <strong>${esc(d.employeNom)}</strong>. Ce motif est obligatoire et lui sera communiqué.</p>${field('Motif du refus (obligatoire)', input(`name="motif" required maxlength="500" autofocus value="${esc(motif)}" placeholder="Ex. : effectif minimal insuffisant sur la période"`))}`,
+    bouton: 'Confirmer le refus',
+    danger: true,
+    envoyer: (data) => api('POST', `${url}/${d.id}/refuser`, { motif: data.get('motif') }),
+    succes: 'Demande refusée',
+    apres: apresDecision,
   })
 }
 
 export function calendarPage(personal = false) {
   const { db, me } = store
-  if (!calendarState.teamId) calendarState.teamId = me.teamId || db.teams[0]?.id || ''
+  if (!calendarState.teamId) calendarState.teamId = (me.role === 'hr' ? [...db.teams].sort((a, b) => members(db, b.id).length - members(db, a.id).length)[0]?.id : me.teamId) || ''
   const team = teamOf(db, calendarState.teamId)
   if (!team) return { html: alertBox('Aucune équipe disponible.', 'blue') }
   const { first, last } = monthDays(calendarState.ym)
@@ -334,8 +284,10 @@ export function calendarPage(personal = false) {
 }
 
 function exportIcs(personal) {
+  // Calendrier d'équipe : fichier produit par le serveur, sans motif confidentiel (RG-04).
+  if (!personal) { location.href = `/api/calendar/export.ics?teamId=${calendarState.teamId}`; return }
   const { db, me } = store
-  const list = db.reqs.filter((request) => request.status === 'approved' && (personal ? request.userId === me.id : userOf(db, request.userId)?.teamId === calendarState.teamId))
+  const list = db.reqs.filter((request) => request.status === 'approved' && request.userId === me.id)
   const clean = (value) => value.replace(/[-:]/g, '')
   const events = list.map((request) => { const owner = userOf(db, request.userId); const sensitive = NEEDS_PROOF.includes(request.type); return `BEGIN:VEVENT\r\nUID:${request.id}@presence\r\nDTSTART;VALUE=DATE:${clean(request.start)}\r\nDTEND;VALUE=DATE:${clean(addDays(request.end, 1))}\r\nSUMMARY:${owner?.name} — ${sensitive ? 'Absent' : TYPE_LABEL[request.type]}\r\nEND:VEVENT` }).join('\r\n')
   const blob = new Blob([`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Presence//FR\r\n${events}\r\nEND:VCALENDAR`], { type: 'text/calendar' })

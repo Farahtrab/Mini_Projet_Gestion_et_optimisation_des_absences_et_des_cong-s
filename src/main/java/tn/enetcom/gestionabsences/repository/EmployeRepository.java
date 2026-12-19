@@ -1,20 +1,29 @@
 package tn.enetcom.gestionabsences.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
 
 import tn.enetcom.gestionabsences.entity.Employe;
 
-@Repository
 public interface EmployeRepository extends JpaRepository<Employe, Long> {
+
+    List<Employe> findAllByOrderByNomAscPrenomAsc();
+
+    List<Employe> findByEquipeIdOrderByNomAscPrenomAsc(Long equipeId);
+
+    Optional<Employe> findByEmailIgnoreCase(String email);
+
+    Optional<Employe> findByMatriculeIgnoreCase(String matricule);
+
+    long countByEquipeId(Long equipeId);
 
     List<Employe> findByEquipeIdAndActifTrue(Long equipeId);
 
-    // Récupérer tous les employés appartenant à une équipe
+    /** Employés d'une équipe (utilisé par le binôme B pour l'effectif minimal). */
     List<Employe> findByEquipeId(Long equipeId);
 
-    // Compter l'effectif actif d'une équipe (RG-09 Quorum)
+    /** Nombre d'employés actifs d'une équipe (utilisé par le binôme B, RG-09). */
     long countByEquipeIdAndActifTrue(Long equipeId);
 }

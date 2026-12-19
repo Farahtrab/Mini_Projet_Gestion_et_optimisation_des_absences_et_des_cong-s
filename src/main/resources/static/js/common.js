@@ -35,7 +35,7 @@ export function openRequestDetail(id) {
   ]
   if (request.decidedBy && request.decidedBy !== request.userId) rows.push(['Décision', esc(userOf(db, request.decidedBy)?.name || '—')])
   if (!sensitive && SENSITIVE.includes(request.type)) rows.push(['Justificatif', canSeeProof(me, owner) ? esc(request.proofRef || '—') : '<span class="text-muted">Réservé au manager de l’équipe et aux RH</span>'])
-  const alternatives = request.status === 'pending' || request.conflicts?.some((conflict) => /effectif/i.test(conflict)) ? suggestAlternatives(db, request) : []
+  const alternatives = !sensitive && request.status === 'pending' || request.conflicts?.some((conflict) => /effectif/i.test(conflict)) ? suggestAlternatives(db, request) : []
   const body = `<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[150px_1fr]">${rows.map(([key, value]) => `<div class="contents"><dt class="text-muted">${esc(key)}</dt><dd>${value}</dd></div>`).join('')}</dl>${request.reason ? `<div class="mt-4">${alertBox(esc(request.reason), 'red', 'Motif du refus')}</div>` : ''}${request.conflicts && request.status !== 'rejected' ? `<div class="mt-4">${alertBox(esc(request.conflicts.join(' ')), 'amber', 'Conflit signalé')}</div>` : ''}${alternatives.length ? `<div class="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4"><p class="text-sm font-semibold text-brand-800">Dates alternatives proposées</p><p class="mb-2 text-xs text-brand-800/80">Même durée, couverture minimale respectée.</p><ul class="space-y-1 text-sm">${alternatives.map((item) => `<li>${esc(fmtRange(item.start, item.end))} <span class="text-muted">(${item.shift > 0 ? '+' : ''}${item.shift} j)</span></li>`).join('')}</ul></div>` : ''}`
   const mine = me.id === request.userId
   const cancellable = mine && ['pending', 'approved'].includes(request.status)
@@ -46,11 +46,15 @@ export function openRequestDetail(id) {
     footer: `${cancellable ? button('Annuler la demande', { variant: 'danger', attrs: 'data-cancel-request' }) : ''}${button('Fermer', { variant: 'secondary', attrs: 'data-modal-close-footer' })}`,
     onOpen(root, close) {
       root.querySelector('[data-modal-close-footer]').addEventListener('click', close)
-      root.querySelector('[data-cancel-request]')?.addEventListener('click', () => {
+      root.querySelector('[data-cancel-request]')?.addEventListener('click', async (event) => {
         const refund = request.type === 'paid' && request.status === 'approved'
-        store.cancel(request.id)
-        fetch(`/api/demandes/${request.id}/annuler`, { method: 'PATCH' }).catch(() => { })
-        toast({ tone: 'ok', title: 'Demande annulée', text: refund ? 'Le solde a été recrédité.' : 'Aucun impact sur votre solde.' })
+        event.currentTarget.disabled = true
+        try {
+          await store.cancel(request.id)
+          toast({ tone: 'ok', title: 'Demande annulée', text: refund ? 'Le solde a été recrédité.' : 'Aucun impact sur votre solde.' })
+        } catch (erreur) {
+          toast({ tone: 'err', title: 'Annulation impossible', text: erreur.message })
+        }
         close()
       })
     },

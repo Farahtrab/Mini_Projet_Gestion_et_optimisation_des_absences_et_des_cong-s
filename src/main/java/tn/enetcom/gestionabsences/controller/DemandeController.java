@@ -21,9 +21,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import tn.enetcom.gestionabsences.entity.Demande;
+import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.service.DemandeService;
 import tn.enetcom.gestionabsences.service.JourOuvreService;
 import tn.enetcom.gestionabsences.service.RegleValidationService;
+import tn.enetcom.gestionabsences.service.SuiviDemandeService;
+import tn.enetcom.gestionabsences.service.exception.AccesInterditException;
 
 @RestController
 @RequestMapping("/api/demandes")
@@ -33,17 +36,24 @@ public class DemandeController {
     private final DemandeService demandeService;
     private final JourOuvreService jourOuvreService;
     private final RegleValidationService validationService;
+    private final SuiviDemandeService suivi;
 
     public DemandeController(DemandeService demandeService, JourOuvreService jourOuvreService) {
         this(demandeService, jourOuvreService, null);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public DemandeController(DemandeService demandeService, JourOuvreService jourOuvreService,
             RegleValidationService validationService) {
+        this(demandeService, jourOuvreService, validationService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public DemandeController(DemandeService demandeService, JourOuvreService jourOuvreService,
+            RegleValidationService validationService, SuiviDemandeService suivi) {
         this.demandeService = demandeService;
         this.jourOuvreService = jourOuvreService;
         this.validationService = validationService;
+        this.suivi = suivi;
     }
 
     // Endpoint : Calculer automatiquement les jours ouvrés entre deux dates
@@ -75,7 +85,19 @@ public class DemandeController {
     // Endpoint : Enregistrer une nouvelle demande d'absence
     @PostMapping
     public ResponseEntity<?> creerDemande(@RequestBody Demande demande) {
+        return creerDemande(demande, false);
+    }
+
+    // historique=true : congé déjà accordé dans le passé, saisi par les RH (scénario 1, étape 3)
+    @PostMapping(params = "historique")
+    public ResponseEntity<?> creerDemande(@RequestBody Demande demande,
+            @RequestParam("historique") boolean historique) {
         try {
+            // Binôme A : le demandeur est le compte connecté, la demande est toujours nouvelle et en attente
+            if (suivi != null) {
+                suivi.avantCreation(demande);
+            }
+
             // Si la référence n'est pas fournie, on en génère une unique (ex: DEM-XXXXXX)
             if (demande.getReference() == null || demande.getReference().trim().isEmpty()) {
                 demande.setReference("DEM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
@@ -87,11 +109,26 @@ public class DemandeController {
                 demande.setDuree(BigDecimal.valueOf(dureeCalculee));
             }
 
+            if (historique && suivi != null) {
+                suivi.verifierSaisieHistorique();
+                Demande enregistree = demandeService.enregistrerHistorique(demande);
+                suivi.apresSaisieHistorique(enregistree);
+                return ResponseEntity.status(HttpStatus.CREATED).body(enregistree);
+            }
+
             Demande nouvelleDemande = demandeService.ajouterDemande(demande);
+            if (suivi != null) {
+                suivi.apresCreation(nouvelleDemande); // mail au valideur + journal
+            }
             return ResponseEntity.status(HttpStatus.CREATED).body(nouvelleDemande);
 
         } catch (IllegalArgumentException e) {
+            if (suivi != null) {
+                suivi.refusALaSaisie(demande, e.getMessage()); // conflit gardé au journal
+            }
             return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (AccesInterditException e) {
+            throw e; // 403 (GestionErreursController)
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Erreur lors de l'enregistrement de la demande : " + e.getMessage());
@@ -109,7 +146,11 @@ public class DemandeController {
     @PatchMapping("/{id}/annuler")
     public ResponseEntity<?> annulerDemande(@PathVariable Long id) {
         try {
+            StatutDemande ancienStatut = suivi != null ? demandeService.getDemandeById(id).getStatut() : null;
             Demande demandeAnnulee = demandeService.annulerDemande(id);
+            if (suivi != null) {
+                suivi.apresAnnulation(demandeAnnulee, ancienStatut); // mail au valideur + journal
+            }
             return ResponseEntity.ok(demandeAnnulee);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());

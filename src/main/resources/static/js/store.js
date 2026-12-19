@@ -1,167 +1,107 @@
-import {
-  TYPE_LABEL, canDecideRequest, coverageIssues, fmt, fmtRange, hrUsers, managerOf, newId, seed, teamOf,
-  userOf, validateEntry, workingDays,
-} from './core.js'
+// Données affichées par les pages. Elles viennent de la base (GET /api/donnees-ecran), limitées à ce que le
+// compte connecté a le droit de voir, et sont relues après chaque action et à chaque changement de page.
+import { fmtRange } from './core.js'
+import { TYPE_LIBELLE, api, invalider } from './serveur.js'
 
-const fakeHash = (password) => `$2b$12$${btoa(unescape(encodeURIComponent(password)) + '#salt').padEnd(53, 'k').slice(0, 53)}`
+const ROLE = { EMPLOYE: 'employee', MANAGER: 'manager', RH: 'hr' }
+const STATUT = { EN_ATTENTE: 'pending', APPROUVEE: 'approved', REFUSEE: 'rejected', ANNULEE: 'cancelled' }
+export const TYPE_SERVEUR = { paid: 'CONGE_PAYE', unpaid: 'CONGE_SANS_SOLDE', sick: 'MALADIE', birth: 'CONGE_NAISSANCE', death: 'CONGE_DECES' }
+// « ABSENT » : motif confidentiel masqué par le serveur (RG-04). Traité comme un type sensible, affiché « Absent ».
+const TYPE = { ...Object.fromEntries(Object.entries(TYPE_SERVEUR).map(([local, serveur]) => [serveur, local])), ABSENT: 'sick' }
+const VIDE = { users: [], teams: [], holidays: [], reqs: [], mails: [], conflictCount: 0 }
+
+/** Appel de /api/demandes : les erreurs de règle de gestion y sont du texte simple, pas du JSON. */
+async function appel(method, url, body) {
+  const response = await fetch(url, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  }).catch(() => { throw new Error("Serveur injoignable : vérifiez que l'application est démarrée.") })
+  if (response.ok) return
+  const texte = await response.text()
+  let message = texte
+  try { message = JSON.parse(texte).message || `Erreur du serveur (code ${response.status}).` } catch { /* texte simple */ }
+  throw new Error(message || `Erreur du serveur (code ${response.status}).`)
+}
 
 class AppStore {
   constructor() {
-    this.db = seed()
-    this.meId = sessionStorage.getItem('me')
+    this.db = VIDE
+    this.meId = null
     this.listeners = new Set()
   }
   get me() { return this.db.users.find((user) => user.id === this.meId) || null }
   subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener) }
   notify() { this.listeners.forEach((listener) => listener()) }
-  commit(update) { this.db = update(this.db); this.notify() }
-  actor() { return this.meId || 'system' }
-  log(db, action, detail, targetUserId) {
-    return { ...db, logs: [{ id: newId(), at: Date.now(), actorId: this.actor(), action, detail, targetUserId }, ...db.logs] }
-  }
-  mail(db, toId, subject, body) {
-    return toId ? { ...db, mails: [{ id: newId(), at: Date.now(), toId, subject, body }, ...db.mails] } : db
-  }
-  recipientsForReq(db, user) {
-    return user.role === 'manager' ? hrUsers(db).map((hr) => hr.id) : [managerOf(db, user.teamId)?.id].filter(Boolean)
-  }
-  login(email, password) {
-    const user = this.db.users.find((item) => item.email.toLowerCase() === email.trim().toLowerCase())
-    if (!user || (user.hash !== fakeHash(password) && password !== 'demo')) return 'Identifiants incorrects.'
-    this.loginAs(user.id)
-    return null
-  }
-  loginAs(id) { sessionStorage.setItem('me', id); this.meId = id; location.hash = '/'; this.notify() }
-  logout() { sessionStorage.removeItem('me'); this.meId = null; location.hash = '/'; this.notify() }
-  reset() { this.db = seed(); this.notify() }
 
-  submit(params) {
-    const db = this.db
-    const user = userOf(db, params.userId)
-    const days = workingDays(params.start, params.end, db.holidays)
-    const errors = validateEntry(db, params)
-    const base = { id: newId(), userId: params.userId, type: params.type, start: params.start, end: params.end, days: days.length, createdAt: Date.now(), proofRef: params.proof ? params.proofRef.trim() : undefined }
-    const label = `${TYPE_LABEL[params.type]} ${fmtRange(params.start, params.end)} (${days.length} j)`
-    if (errors.length && days.length) {
-      const request = { ...base, status: 'rejected', reason: errors.join(' '), conflicts: errors }
-      this.commit((current) => {
-        let next = { ...current, reqs: [...current.reqs, request], conflictCount: current.conflictCount + errors.length }
-        next = this.log(next, 'Refus à la saisie', `${user.name} : ${label} — ${errors[0]}`, user.id)
-        return this.mail(next, user.id, 'Demande refusée', `${label}\n${errors.join('\n')}`)
-      })
-      return { ok: false, errors, req: request }
+  async initSession() {
+    const response = await fetch('/api/me', { redirect: 'manual', headers: { Accept: 'application/json' } })
+    if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
+      location.href = '/login.html'
+      return
     }
-    if (errors.length) return { ok: false, errors }
-    const direct = Boolean(params.historical)
-    const request = { ...base, status: direct ? 'approved' : 'pending', historical: direct || undefined, decidedBy: direct ? this.actor() : undefined }
-    this.commit((current) => {
-      let next = { ...current, reqs: [...current.reqs, request] }
-      next = this.log(next, 'Création', `${user.name} : ${label}${direct ? ' (saisie historique)' : ''}`, user.id)
-      if (direct) return this.mail(next, user.id, 'Absence enregistrée', label)
-      for (const recipient of this.recipientsForReq(next, user)) next = this.mail(next, recipient, `Nouvelle demande de ${user.name}`, `${label}\nMerci de la traiter depuis « Demandes à valider ».`)
-      return this.mail(next, user.id, 'Demande bien reçue', `${label}\nElle est en attente de validation.`)
-    })
-    return { ok: true, errors: [], req: request }
+    if (!response.ok) throw new Error(`/api/me a répondu ${response.status}`)
+    this.role = ROLE[(await response.json()).role] || 'employee'
+    await this.actualiser()
   }
-  checkApprove(id) {
-    const request = this.db.reqs.find((item) => item.id === id)
-    const user = userOf(this.db, request.userId)
-    return user.teamId ? coverageIssues(this.db, user.teamId, user.id, workingDays(request.start, request.end, this.db.holidays), request.id) : []
+
+  /** Relit la base et redessine la page. */
+  async actualiser() {
+    const [donnees, notifications] = await Promise.all([
+      api('GET', '/api/donnees-ecran'),
+      api('GET', '/api/notifications').catch(() => []),
+    ])
+    const moi = String(donnees.moi)
+    this.db = {
+      users: donnees.employes.map((e) => ({
+        id: String(e.id), name: e.nom, email: e.email, teamId: String(e.equipeId), seniority: e.anciennete,
+        role: String(e.id) === moi ? this.role : ROLE[e.role] || 'employee', balance: Number(e.solde ?? 0),
+      })),
+      teams: donnees.equipes.map((e) => ({ id: String(e.id), name: e.nom, minStaff: e.effectifMinimal })),
+      holidays: donnees.joursFeries.map((j) => ({ id: String(j.id), date: j.date, label: j.libelle })),
+      reqs: donnees.demandes.map((d) => ({
+        id: String(d.id), userId: String(d.employeId), type: TYPE[d.type], start: d.debut, end: d.fin,
+        days: Number(d.duree), status: STATUT[d.statut], createdAt: new Date(d.depot).getTime(),
+        proofRef: d.justificatif || undefined,
+        reason: d.statut === 'REFUSEE' ? d.commentaire : undefined,
+      })),
+      mails: notifications.map((n) => ({
+        id: `${n.nature}-${n.demandeId}`, at: n.date, toId: moi,
+        subject: n.nature === 'A_VALIDER' ? `Nouvelle demande de ${n.employeNom}` : n.statut === 'APPROUVEE' ? 'Votre demande est approuvée' : 'Votre demande est refusée',
+        body: `${TYPE_LIBELLE[n.type] || n.type} ${fmtRange(n.dateDebut, n.dateFin)}${n.motif && n.statut === 'REFUSEE' ? `\nMotif : ${n.motif}` : ''}`,
+      })),
+      conflictCount: donnees.conflits,
+    }
+    this.meId = moi
+    invalider('/api/')
+    this.notify()
   }
-  approve(id) {
-    let changed = false
-    this.commit((db) => {
-      const request = db.reqs.find((item) => item.id === id)
-      const user = request && userOf(db, request.userId)
-      const actor = userOf(db, this.actor())
-      if (!request || !user || !actor || !canDecideRequest(db, actor, request)) return db
-      const issues = user.teamId ? coverageIssues(db, user.teamId, user.id, workingDays(request.start, request.end, db.holidays), request.id) : []
-      let next = {
-        ...db,
-        conflictCount: db.conflictCount + (issues.length ? 1 : 0),
-        reqs: db.reqs.map((item) => item.id === id ? { ...item, status: 'approved', decidedBy: this.actor(), conflicts: issues.length ? [`Effectif minimal confirmé par le valideur (${issues.length} jour(s))`] : item.conflicts } : item),
-        users: db.users.map((item) => item.id === user.id && request.type === 'paid' ? { ...item, balance: item.balance - request.days } : item),
-      }
-      next = this.log(next, 'Approbation', `${user.name} : ${TYPE_LABEL[request.type]} ${fmtRange(request.start, request.end)}${issues.length ? ' (effectif minimal confirmé)' : ''}`, user.id)
-      changed = true
-      return this.mail(next, user.id, 'Votre demande est approuvée', `${TYPE_LABEL[request.type]} ${fmtRange(request.start, request.end)} — ${request.days} jour(s) ouvré(s).`)
-    })
-    return changed
+
+  logout() { this.meId = null; location.href = '/logout' }
+
+  /** Dépose une demande : les règles de gestion sont vérifiées par le serveur. */
+  async submit(params) {
+    try {
+      await appel('POST', `/api/demandes${params.historical ? '?historique=true' : ''}`, {
+        employe: { id: Number(params.userId) },
+        type: TYPE_SERVEUR[params.type],
+        dateDebut: params.start,
+        dateFin: params.end,
+        justificatifFourni: Boolean(params.proof),
+        referenceJustificatif: params.proof ? params.proofRef.trim() : null,
+      })
+    } catch (erreur) {
+      return { ok: false, errors: [erreur.message] }
+    }
+    await this.actualiser()
+    return { ok: true, errors: [] }
   }
-  reject(id, reason) {
-    if (!reason || !reason.trim()) return false
-    let changed = false
-    this.commit((db) => {
-      const request = db.reqs.find((item) => item.id === id)
-      const user = request && userOf(db, request.userId)
-      const actor = userOf(db, this.actor())
-      if (!request || !user || !actor || !canDecideRequest(db, actor, request)) return db
-      let next = { ...db, reqs: db.reqs.map((item) => item.id === id ? { ...item, status: 'rejected', reason: reason || 'Refusée par le valideur', decidedBy: this.actor() } : item) }
-      next = this.log(next, 'Refus', `${user.name} : ${TYPE_LABEL[request.type]} ${fmtRange(request.start, request.end)}${reason ? ` — ${reason}` : ''}`, user.id)
-      changed = true
-      return this.mail(next, user.id, 'Votre demande est refusée', `${TYPE_LABEL[request.type]} ${fmtRange(request.start, request.end)}\nMotif : ${reason || 'non précisé'}`)
-    })
-    return changed
+
+  /** Annule une demande ; le serveur recrédite le solde si elle était approuvée (RG-06). */
+  async cancel(id) {
+    await appel('PATCH', `/api/demandes/${id}/annuler`)
+    await this.actualiser()
   }
-  cancel(id) {
-    this.commit((db) => {
-      const request = db.reqs.find((item) => item.id === id)
-      const user = userOf(db, request.userId)
-      const refund = request.status === 'approved' && request.type === 'paid' && !request.historical
-      let next = { ...db, reqs: db.reqs.map((item) => item.id === id ? { ...item, status: 'cancelled' } : item), users: db.users.map((item) => item.id === user.id && refund ? { ...item, balance: item.balance + request.days } : item) }
-      next = this.log(next, 'Annulation', `${user.name} : ${TYPE_LABEL[request.type]} ${fmtRange(request.start, request.end)}`, user.id)
-      for (const recipient of this.recipientsForReq(next, user)) next = this.mail(next, recipient, `Demande annulée par ${user.name}`, `${TYPE_LABEL[request.type]} ${fmtRange(request.start, request.end)}${refund ? '\nLe solde a été recrédité.' : ''}`)
-      return next
-    })
-  }
-  removeReq(id) {
-    this.commit((db) => {
-      const request = db.reqs.find((item) => item.id === id)
-      const refund = request.status === 'approved' && request.type === 'paid' && !request.historical
-      const next = { ...db, reqs: db.reqs.filter((item) => item.id !== id), users: db.users.map((item) => item.id === request.userId && refund ? { ...item, balance: item.balance + request.days } : item) }
-      return this.log(next, 'Suppression', `${userOf(db, request.userId)?.name} : ${TYPE_LABEL[request.type]} ${fmtRange(request.start, request.end)}`, request.userId)
-    })
-  }
-  updateReq(id, patch) {
-    this.commit((db) => {
-      const old = db.reqs.find((item) => item.id === id)
-      const days = workingDays(patch.start, patch.end, db.holidays).length
-      return this.log({ ...db, reqs: db.reqs.map((item) => item.id === id ? { ...item, ...patch, days } : item) }, 'Modification', `${userOf(db, old.userId)?.name} : demande mise à jour (${TYPE_LABEL[patch.type]} ${fmtRange(patch.start, patch.end)})`, old.userId)
-    })
-  }
-  applyPlan(plan) {
-    this.commit((db) => {
-      let next = db
-      for (const item of plan.items) {
-        const request = next.reqs.find((entry) => entry.id === item.req.id)
-        const user = request && userOf(next, request.userId)
-        const actor = userOf(next, this.actor())
-        if (!request || !user || !actor || !canDecideRequest(next, actor, request)) continue
-        if (item.granted) {
-          next = { ...next, reqs: next.reqs.map((entry) => entry.id === request.id ? { ...entry, status: 'approved', decidedBy: this.actor() } : entry), users: next.users.map((entry) => entry.id === user.id ? { ...entry, balance: entry.balance - request.days } : entry) }
-          next = this.mail(next, user.id, 'Votre demande est approuvée', `Planification optimisée : ${fmtRange(request.start, request.end)} accordée.`)
-        } else {
-          const reason = `Planification optimisée : ${item.why || 'non retenue'}`
-          next = { ...next, conflictCount: next.conflictCount + 1, reqs: next.reqs.map((entry) => entry.id === request.id ? { ...entry, status: 'rejected', reason, decidedBy: this.actor(), conflicts: [item.why || 'Effectif minimal non respecté'] } : entry) }
-          next = this.mail(next, user.id, 'Votre demande est refusée', `${fmtRange(request.start, request.end)}\n${reason}`)
-        }
-      }
-      return this.log(next, 'Optimisation', `Semaine ${fmt(plan.from, false)} – ${fmt(plan.to)} : ${plan.items.filter((item) => item.granted).length} accordée(s) sur ${plan.items.length}, valeur ${plan.value}`)
-    })
-  }
-  upsertUser(user) {
-    this.commit((db) => {
-      const { password, ...values } = user
-      if (values.id) return this.log({ ...db, users: db.users.map((item) => item.id === values.id ? { ...item, ...values, ...(password ? { hash: fakeHash(password) } : {}) } : item) }, 'Modification', `Compte ${values.name || userOf(db, values.id)?.name}`, values.id)
-      const created = { id: newId(), name: values.name, email: values.email, role: values.role || 'employee', teamId: values.teamId || null, balance: values.balance || 0, seniority: values.seniority || 0, hash: fakeHash(password || 'changeme') }
-      return this.log({ ...db, users: [...db.users, created] }, 'Création', `Compte ${created.name}`, created.id)
-    })
-  }
-  removeUser(id) { this.commit((db) => this.log({ ...db, users: db.users.filter((user) => user.id !== id), reqs: db.reqs.filter((request) => request.userId !== id) }, 'Suppression', `Compte ${userOf(db, id)?.name}`)) }
-  upsertTeam(team) { this.commit((db) => team.id ? this.log({ ...db, teams: db.teams.map((item) => item.id === team.id ? { ...item, ...team } : item) }, 'Modification', `Équipe ${team.name}`) : this.log({ ...db, teams: [...db.teams, { id: newId(), name: team.name, minStaff: team.minStaff || 1 }] }, 'Création', `Équipe ${team.name}`)) }
-  removeTeam(id) { this.commit((db) => this.log({ ...db, teams: db.teams.filter((team) => team.id !== id), users: db.users.map((user) => user.teamId === id ? { ...user, teamId: null } : user) }, 'Suppression', `Équipe ${teamOf(db, id)?.name}`)) }
-  upsertHoliday(holiday) { this.commit((db) => holiday.id ? this.log({ ...db, holidays: db.holidays.map((item) => item.id === holiday.id ? { ...item, ...holiday } : item) }, 'Modification', `Jour férié ${holiday.label}`) : this.log({ ...db, holidays: [...db.holidays, { id: newId(), date: holiday.date, label: holiday.label, kind: holiday.kind || 'fixed' }] }, 'Création', `Jour férié ${holiday.label} (${fmt(holiday.date)})`)) }
-  removeHoliday(id) { this.commit((db) => this.log({ ...db, holidays: db.holidays.filter((holiday) => holiday.id !== id) }, 'Suppression', `Jour férié ${db.holidays.find((holiday) => holiday.id === id)?.label}`)) }
 }
 
 export const store = new AppStore()

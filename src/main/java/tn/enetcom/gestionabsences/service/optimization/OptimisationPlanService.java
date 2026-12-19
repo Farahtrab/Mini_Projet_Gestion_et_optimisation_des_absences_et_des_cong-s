@@ -21,15 +21,13 @@ import tn.enetcom.gestionabsences.entity.Demande;
 import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.Equipe;
 import tn.enetcom.gestionabsences.entity.JourFerie;
-import tn.enetcom.gestionabsences.entity.JournalAction;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
 import tn.enetcom.gestionabsences.repository.DemandeRepository;
 import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.repository.EquipeRepository;
 import tn.enetcom.gestionabsences.repository.JourFerieRepository;
-import tn.enetcom.gestionabsences.repository.JournalActionRepository;
-import tn.enetcom.gestionabsences.service.notification.EmailNotificationService;
+import tn.enetcom.gestionabsences.service.SuiviDemandeService;
 
 @Service
 @Transactional
@@ -40,8 +38,7 @@ public class OptimisationPlanService {
     private final EmployeRepository employeRepository;
     private final JourFerieRepository jourFerieRepository;
     private final OptimisationService optimisationService;
-    private final JournalActionRepository journalActionRepository;
-    private final EmailNotificationService emailNotificationService;
+    private final SuiviDemandeService suivi;
 
     public OptimisationPlanService(
             DemandeRepository demandeRepository,
@@ -50,7 +47,7 @@ public class OptimisationPlanService {
             JourFerieRepository jourFerieRepository,
             OptimisationService optimisationService) {
         this(demandeRepository, equipeRepository, employeRepository, jourFerieRepository,
-                optimisationService, null, null);
+                optimisationService, null);
     }
 
     @Autowired
@@ -60,15 +57,13 @@ public class OptimisationPlanService {
             EmployeRepository employeRepository,
             JourFerieRepository jourFerieRepository,
             OptimisationService optimisationService,
-            JournalActionRepository journalActionRepository,
-            EmailNotificationService emailNotificationService) {
+            SuiviDemandeService suivi) {
         this.demandeRepository = demandeRepository;
         this.equipeRepository = equipeRepository;
         this.employeRepository = employeRepository;
         this.jourFerieRepository = jourFerieRepository;
         this.optimisationService = optimisationService;
-        this.journalActionRepository = journalActionRepository;
-        this.emailNotificationService = emailNotificationService;
+        this.suivi = suivi;
     }
 
     @Transactional(readOnly = true)
@@ -138,7 +133,7 @@ public class OptimisationPlanService {
                     d.setStatut(StatutDemande.APPROUVEE);
                     d.setDateDecision(LocalDateTime.now());
                     if (request.commentaire() != null && !request.commentaire().isBlank()) {
-                        d.setMotif(request.commentaire());
+                        d.setCommentaireDecision(request.commentaire());
                     }
 
                     // Décompter le solde de congés (RG-05)
@@ -150,8 +145,7 @@ public class OptimisationPlanService {
                         }
                     }
                     demandeRepository.save(d);
-                    enregistrerJournal("PLAN_APPROUVE", d, request.commentaire());
-                    notifierDecision(d, StatutDemande.APPROUVEE, request.commentaire());
+                    tracerDecision(d, true, null);
                     nbApprouvees++;
                 }
             }
@@ -163,10 +157,9 @@ public class OptimisationPlanService {
                 if (d != null && d.getStatut() == StatutDemande.EN_ATTENTE) {
                     d.setStatut(StatutDemande.REFUSEE);
                     d.setDateDecision(LocalDateTime.now());
-                    d.setMotif("Refusée : respect de l'effectif minimal lors de l'optimisation");
+                    d.setCommentaireDecision("Refusée : respect de l'effectif minimal lors de l'optimisation");
                     demandeRepository.save(d);
-                    enregistrerJournal("PLAN_REFUSE", d, d.getMotif());
-                    notifierDecision(d, StatutDemande.REFUSEE, d.getMotif());
+                    tracerDecision(d, false, d.getCommentaireDecision());
                     nbRefusees++;
                 }
             }
@@ -199,8 +192,9 @@ public class OptimisationPlanService {
                 }
             }
             demandeRepository.save(d);
-            enregistrerJournal("ANNULATION_CONGE", d, "Annulation et ré-optimisation ciblée (RG-06)");
-            notifierAnnulation(d);
+            if (suivi != null) {
+                suivi.apresAnnulation(d, StatutDemande.APPROUVEE);
+            }
         }
 
         if (d.getEmploye() == null || d.getEmploye().getEquipe() == null) {
@@ -209,34 +203,10 @@ public class OptimisationPlanService {
         return planifier(d.getEmploye().getEquipe().getId(), d.getDateDebut(), d.getDateFin());
     }
 
-    private void enregistrerJournal(String action, Demande d, String details) {
-        if (journalActionRepository == null || d == null) {
-            return;
-        }
-        journalActionRepository.save(new JournalAction(
-                LocalDateTime.now(),
-                "MANAGER",
-                action,
-                d.getReference(),
-                details
-        ));
-    }
-
-    private void notifierDecision(Demande d, StatutDemande statut, String commentaire) {
-        if (emailNotificationService != null) {
-            emailNotificationService.notifierDecision(d, statut, commentaire);
-        }
-    }
-
-    /** Scénario 7 : prévient le ou les managers actifs de l'équipe (sauf l'auteur de la demande). */
-    private void notifierAnnulation(Demande d) {
-        if (emailNotificationService == null || d.getEmploye() == null || d.getEmploye().getEquipe() == null) {
-            return;
-        }
-        for (Employe membre : employeRepository.findByEquipeIdAndActifTrue(d.getEmploye().getEquipe().getId())) {
-            if (membre.isManager() && !membre.getId().equals(d.getEmploye().getId())) {
-                emailNotificationService.notifierAnnulation(d, membre);
-            }
+    /** Mail à l'employé et trace dans le journal, une fois la base à jour. */
+    private void tracerDecision(Demande d, boolean accordee, String motif) {
+        if (suivi != null) {
+            suivi.apresOptimisation(d, accordee, motif);
         }
     }
 

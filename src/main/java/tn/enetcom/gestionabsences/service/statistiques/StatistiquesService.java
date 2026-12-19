@@ -30,7 +30,8 @@ import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.repository.EquipeRepository;
 import tn.enetcom.gestionabsences.service.JourOuvreService;
 
-@Service
+/** Tableau de la page /stats (nom de bean explicite : le binôme A a aussi un StatistiquesService). */
+@Service("tableauStatistiquesService")
 public class StatistiquesService {
 
     private static final int MOIS_EVOLUTION = 6;

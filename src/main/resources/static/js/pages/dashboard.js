@@ -4,22 +4,6 @@ import { alertBox, avatar, balanceGauge, button, card, esc, field, icon, input, 
 import { barChart, compareChart, donutChart, lineChart } from '../charts.js'
 import { requestsTable } from '../common.js'
 
-export function loginPage() {
-  const users = store.db.users.map((user) => `<button data-login-as="${user.id}" class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-brand-400 hover:bg-brand-50">${avatar(user.name, 26)}<span><span class="block font-medium leading-tight">${esc(user.name)}</span><span class="text-[11px] text-muted">${esc(ROLE_LABEL[user.role])}</span></span></button>`).join('')
-  return {
-    html: `<div class="grid min-h-screen lg:grid-cols-[1.05fr_1fr]"><section class="relative hidden flex-col justify-between overflow-hidden bg-brand-900 p-12 text-white lg:flex"><div class="absolute -right-24 -top-24 size-96 rounded-full bg-brand-700/40"></div><div class="absolute -bottom-32 left-10 size-[28rem] rounded-full bg-brand-800/60"></div><div class="relative flex items-center gap-3 font-display text-xl font-bold"><span class="flex size-10 items-center justify-center rounded-xl bg-white/10">${icon('calendar', 22)}</span>Présence</div><div class="relative max-w-md"><h1 class="text-4xl font-extrabold leading-tight">Gérez les absences et congés, sans friction.</h1><p class="mt-4 text-brand-100/90">Dépôt des demandes, validation avec effectif minimal, planification optimisée en période de forte demande et suivi de l’absentéisme.</p><ul class="mt-8 space-y-3 text-sm text-brand-100"><li>Trois espaces : employé, manager, RH</li><li>Détection des conflits en temps réel</li><li>Calendrier d’équipe et tableaux de bord</li></ul></div><p class="relative text-xs text-brand-200/70">Maquette interactive — données fictives</p></section><section class="flex items-center justify-center p-6"><div class="w-full max-w-sm"><h2 class="text-2xl font-bold">Connexion</h2><p class="mt-1 text-sm text-muted">Accédez à votre espace avec votre compte professionnel.</p><form id="login-form" class="mt-6 space-y-4">${field('Adresse e-mail', input('name="email" type="email" required placeholder="prenom@entreprise.tn" autocomplete="username"'))}${field('Mot de passe', input('name="password" type="password" required autocomplete="current-password"'))}<div id="login-error"></div>${button('Se connecter', { attrs: 'type="submit"', className: 'w-full' })}</form><div class="mt-8 rounded-xl border border-dashed border-line bg-white p-4"><p class="text-xs font-semibold uppercase tracking-wide text-muted">Accès rapide de démonstration</p><p class="mb-3 mt-1 text-xs text-muted">Mot de passe de tous les comptes : <code class="rounded bg-slate-100 px-1">demo</code></p><div class="grid grid-cols-2 gap-2">${users}</div></div></div></section></div>`,
-    mount(root) {
-      root.querySelector('#login-form').addEventListener('submit', (event) => {
-        event.preventDefault()
-        const data = new FormData(event.currentTarget)
-        const error = store.login(data.get('email'), data.get('password'))
-        root.querySelector('#login-error').innerHTML = error ? alertBox(esc(error)) : ''
-      })
-      root.querySelectorAll('[data-login-as]').forEach((node) => node.addEventListener('click', () => store.loginAs(node.dataset.loginAs)))
-    },
-  }
-}
-
 export function forbiddenPage() {
   return { html: `<div class="mx-auto mt-16 max-w-md text-center"><span class="mx-auto flex size-14 items-center justify-center rounded-full bg-rose-50 text-rose-700">${icon('lock', 26)}</span><h1 class="mt-4 text-2xl font-bold">Accès refusé (403)</h1><p class="mt-2 text-sm text-muted">Votre rôle (${esc(ROLE_LABEL[store.me?.role] || '')}) ne permet pas d’ouvrir cet écran.</p>${button('Retour au tableau de bord', { attrs: 'data-route="/"', className: 'mt-6' })}</div>` }
 }

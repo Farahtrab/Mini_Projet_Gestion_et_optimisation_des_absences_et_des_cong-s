@@ -1,16 +1,16 @@
 package tn.enetcom.gestionabsences.service.optimization;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,16 +31,13 @@ import tn.enetcom.gestionabsences.dto.ValidationPlanResponseDto;
 import tn.enetcom.gestionabsences.entity.Demande;
 import tn.enetcom.gestionabsences.entity.Employe;
 import tn.enetcom.gestionabsences.entity.Equipe;
-import tn.enetcom.gestionabsences.entity.JournalAction;
-import tn.enetcom.gestionabsences.entity.enums.RoleEmploye;
 import tn.enetcom.gestionabsences.entity.enums.StatutDemande;
 import tn.enetcom.gestionabsences.entity.enums.TypeAbsence;
 import tn.enetcom.gestionabsences.repository.DemandeRepository;
 import tn.enetcom.gestionabsences.repository.EmployeRepository;
 import tn.enetcom.gestionabsences.repository.EquipeRepository;
 import tn.enetcom.gestionabsences.repository.JourFerieRepository;
-import tn.enetcom.gestionabsences.repository.JournalActionRepository;
-import tn.enetcom.gestionabsences.service.notification.EmailNotificationService;
+import tn.enetcom.gestionabsences.service.SuiviDemandeService;
 
 @ExtendWith(MockitoExtension.class)
 class OptimisationPlanServiceTest {
@@ -57,11 +54,9 @@ class OptimisationPlanServiceTest {
     @Mock
     private JourFerieRepository jourFerieRepository;
 
+    /** Journal et mails (binôme A). */
     @Mock
-    private JournalActionRepository journalActionRepository;
-
-    @Mock
-    private EmailNotificationService emailNotificationService;
+    private SuiviDemandeService suivi;
 
     private OptimisationPlanService planService;
 
@@ -74,8 +69,7 @@ class OptimisationPlanServiceTest {
                 employeRepository,
                 jourFerieRepository,
                 optimisationService,
-                journalActionRepository,
-                emailNotificationService
+                suivi
         );
     }
 
@@ -196,30 +190,26 @@ class OptimisationPlanServiceTest {
 
         planService.validerPlan(new ValidationPlanRequestDto(List.of(104L), List.of(101L), "OK Sprint 5"));
 
-        verify(journalActionRepository, times(2)).save(any(JournalAction.class));
-        verify(emailNotificationService).notifierDecision(sonia, StatutDemande.APPROUVEE, "OK Sprint 5");
-        verify(emailNotificationService).notifierDecision(eq(paul), eq(StatutDemande.REFUSEE), anyString());
+        verify(suivi).apresOptimisation(sonia, true, null);
+        verify(suivi).apresOptimisation(eq(paul), eq(false), contains("effectif minimal"));
+        verifyNoMoreInteractions(suivi);
+        assertEquals("OK Sprint 5", sonia.getCommentaireDecision());
     }
 
     @Test
-    void reoptimiserApresAnnulation_previentSeulementLeManagerDeLEquipe() {
+    void reoptimiserApresAnnulation_previentUneSeuleFois() {
         Demande lea = creerDemande(103L, 2L, "Léa", "Martin", 2, LocalDateTime.of(2027, 7, 1, 11, 0));
         lea.setStatut(StatutDemande.APPROUVEE);
-        Employe nadia = creerDemande(1L, 1L, "Nadia", "Ben Salem", 8, LocalDateTime.now()).getEmploye();
-        nadia.setRole(RoleEmploye.MANAGER);
-        Employe karim = creerDemande(2L, 3L, "Karim", "Trabelsi", 6, LocalDateTime.now()).getEmploye();
 
         when(demandeRepository.findById(103L)).thenReturn(Optional.of(lea));
         when(equipeRepository.findById(1L)).thenReturn(Optional.of(lea.getEmploye().getEquipe()));
-        when(employeRepository.findByEquipeIdAndActifTrue(1L)).thenReturn(List.of(nadia, lea.getEmploye(), karim));
 
         planService.reoptimiserApresAnnulation(103L);
         // Deuxième appel : la demande est déjà annulée, pas de second mail
         planService.reoptimiserApresAnnulation(103L);
 
-        verify(emailNotificationService, times(1)).notifierAnnulation(lea, nadia);
-        verify(emailNotificationService, never()).notifierAnnulation(lea, karim);
-        verify(emailNotificationService, never()).notifierAnnulation(lea, lea.getEmploye());
+        // Le destinataire (Nadia seulement) est vérifié dans SuiviDemandeTest.annulation
+        verify(suivi, times(1)).apresAnnulation(lea, StatutDemande.APPROUVEE);
     }
 
     @Test
@@ -241,7 +231,7 @@ class OptimisationPlanServiceTest {
         assertEquals(StatutDemande.ANNULEE, sonia.getStatut());
         assertEquals(new BigDecimal("20.00"), sonia.getEmploye().getSoldeConge());
         verify(employeRepository).save(sonia.getEmploye());
-        verify(journalActionRepository).save(any(JournalAction.class));
+        verify(suivi).apresAnnulation(sonia, StatutDemande.APPROUVEE);
         assertNotNull(plan);
         assertEquals(1, plan.items().size());
         assertTrue(plan.items().get(0).granted());

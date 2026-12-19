@@ -177,7 +177,13 @@ public class Employe {
         if (dateEmbauche == null) {
             return 0;
         }
-        return Period.between(dateEmbauche, LocalDate.now()).getYears();
+        return Math.max(0, Period.between(dateEmbauche, LocalDate.now()).getYears());
+    }
+
+    @Transient
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public String getNomComplet() {
+        return prenom + " " + nom;
     }
 
     /**

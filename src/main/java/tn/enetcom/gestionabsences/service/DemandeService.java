@@ -103,6 +103,23 @@ public class DemandeService {
         return demandeRepository.save(demande);
     }
 
+    // Congé payé déjà accordé avant l'application : ni délai, ni décompte du solde (saisie par les RH)
+    public Demande enregistrerHistorique(Demande demande) {
+        if (demande.getType() != TypeAbsence.CONGE_PAYE || demande.getDateFin() == null
+                || !demande.getDateFin().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Une saisie historique est un congé payé déjà terminé.");
+        }
+        if (demande.getEmploye() == null || demande.getEmploye().getId() == null) {
+            throw new IllegalArgumentException("L'employé est obligatoire pour enregistrer une demande.");
+        }
+        demande.setEmploye(employeRepository.findById(demande.getEmploye().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Employé introuvable.")));
+        validerNonChevauchement(demande);
+        demande.setStatut(StatutDemande.APPROUVEE);
+        demande.setDateDecision(LocalDateTime.now());
+        return demandeRepository.save(demande);
+    }
+
     // RG-06 : Annuler une demande (Scénario 2 : Karim annule sa demande)
     public Demande annulerDemande(Long id) {
         Demande demande = getDemandeById(id);
