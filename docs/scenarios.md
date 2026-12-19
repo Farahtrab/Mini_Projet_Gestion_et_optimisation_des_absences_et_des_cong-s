@@ -69,26 +69,26 @@ Colonne **Statut** : à remplir pendant les tests (OK / KO + lien vers la captur
 
 | Données de départ | Étapes | Résultat attendu | Statut |
 |---|---|---|---|
-| Fin du scénario 4 | 1. Paul, Karim, Léa, Sonia déposent, **dans cet ordre**, un CP du lun. 16 au ven. 20 août 2027 (5 jours ouvrés). | 4 demandes concurrentes. | |
-| | 2. Nadia lance l'optimisation sur cette semaine, puis valide la proposition. | **Seule la demande de Sonia est accordée** : score 5×1+3 = 8, valeur 8×5 = **40**. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
-| | 3. Vérifier les refus. | Léa (score 7), Karim (score 6), Paul (score 1) refusés. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
-| | 4. Vérifier l'effectif minimal. | Jamais violé. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
-| | 5. Regarder la comparaison. | Ordre d'arrivée : seule la demande de Paul est accordée, valeur 1×5 = **5**. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
+| Fin du scénario 4 | 1. Paul, Karim, Léa, Sonia déposent, **dans cet ordre**, un CP du lun. 16 au ven. 20 août 2027 (5 jours ouvrés). | 4 demandes concurrentes. | ✅ Demandes chargées par `sql/data-scenario5.sql` (pas par le formulaire) |
+| | 2. Nadia lance l'optimisation sur cette semaine, puis valide la proposition. | **Seule la demande de Sonia est accordée** : score 5×1+3 = 8, valeur 8×5 = **40**. | ✅ Testé (JUnit `ScenariosOptimisationTest`) et rejoué par l'API le 19/12/2026 : Sonia 8, valeur 40 |
+| | 3. Vérifier les refus. | Léa (score 7), Karim (score 6), Paul (score 1) refusés. | ✅ Testé (JUnit `ScenariosOptimisationTest`) et rejoué par l'API le 19/12/2026 : 7, 6, 1 |
+| | 4. Vérifier l'effectif minimal. | Jamais violé. | ✅ Testé (JUnit `ScenariosOptimisationTest`) et rejoué par l'API le 19/12/2026 : 1 seul absent sur 5, 4 présents |
+| | 5. Regarder la comparaison. | Ordre d'arrivée : seule la demande de Paul est accordée, valeur 1×5 = **5**. | ✅ Testé (JUnit `ScenariosOptimisationTest`) et rejoué par l'API le 19/12/2026 : Paul seul, valeur 5 |
 
 ## Scénario 6 : Visualisation et statistiques
 
 | Données de départ | Étapes | Résultat attendu | Statut |
 |---|---|---|---|
-| Fin du scénario 5 | 1. Consulter le calendrier de l'équipe Support pour juillet et août 2027. | Chaque absence affiche employé, dates, type et statut ; jours fériés signalés. | |
-| | 2. Consulter les tableaux de bord pour juillet 2027. | **8 jours de CP** approuvés (Karim 5, Sonia 3). | |
-| | | **3 jours de maladie** (Paul). | |
-| | | Taux d'absence de l'équipe **10 %** (11 jours sur 5 employés × 22 jours ouvrés = 110). | |
-| | | Soldes de CP : **Karim 15**, **Léa 6**. | |
+| Fin du scénario 5 | 1. Consulter le calendrier de l'équipe Support pour juillet et août 2027. | Chaque absence affiche employé, dates, type et statut ; jours fériés signalés. | ✅ OK, rejoué par l'API le 19/12/2026 (`/api/calendar/events`), après `sql/data-scenario6.sql` |
+| | 2. Consulter les tableaux de bord pour juillet 2027. | **8 jours de CP** approuvés (Karim 5, Sonia 3). | ✅ OK, rejoué par l'API le 19/12/2026 : 8 jours |
+| | | **3 jours de maladie** (Paul). | ✅ OK : 3 jours |
+| | | Taux d'absence de l'équipe **10 %** (11 jours sur 5 employés × 22 jours ouvrés = 110). | ✅ OK : 10 % (11 / 110) |
+| | | Soldes de CP : **Karim 15**, **Léa 6**. | ✅ OK : Karim 15, Léa 6 |
 
 ## Scénario 7 : Mise à jour et ré-optimisation
 
 | Données de départ | Étapes | Résultat attendu | Statut |
 |---|---|---|---|
-| Fin du scénario 6 | 1. Léa annule sa demande approuvée du 9 au 13 août. | Solde de Léa **6 → 10** ; statut « annulée » ; disparaît du calendrier actif ; Nadia reçoit un mail. | |
-| | 2. Karim dépose un CP du lun. 23 au ven. 27 août 2027. | Demande enregistrée. | |
-| | 3. Nadia relance l'optimisation sur la semaine du 23 au 27 août. | Planification recalculée **uniquement** pour cette semaine ; demande de Karim **accordée** (aucun conflit) ; calendrier mis à jour. | ✅ Testé (JUnit `ScenariosOptimisationTest`) |
+| Fin du scénario 6 | 1. Léa annule sa demande approuvée du 9 au 13 août. | Solde de Léa **6 → 10** ; statut « annulée » ; disparaît du calendrier actif ; Nadia reçoit un mail. | ❌ KO partiel, rejoué par l'API le 19/12/2026 : solde 10, statut « annulée » et calendrier OK, mais **aucun mail envoyé à Nadia** (`reoptimiserApresAnnulation` ne notifie pas) |
+| | 2. Karim dépose un CP du lun. 23 au ven. 27 août 2027. | Demande enregistrée. | ✅ OK, rejoué par l'API le 19/12/2026 (5 jours calculés) |
+| | 3. Nadia relance l'optimisation sur la semaine du 23 au 27 août. | Planification recalculée **uniquement** pour cette semaine ; demande de Karim **accordée** (aucun conflit) ; calendrier mis à jour. | ✅ Testé (JUnit `ScenariosOptimisationTest`) et rejoué par l'API le 19/12/2026 : Karim 6, valeur 30, calendrier à jour |
