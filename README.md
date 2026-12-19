@@ -54,6 +54,20 @@ La connexion à MySQL (par défaut utilisateur `root`, mot de passe `0000`) se r
 
 Lancer les tests (MySQL démarré, comptes de test importés) : `.\mvnw.cmd test`
 
+### Base Supabase (PostgreSQL)
+
+Dans PowerShell, avec les valeurs de Supabase (bouton **Connect**, **Session pooler**, port 5432) :
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "supabase"
+$env:SUPABASE_DB_URL = "jdbc:postgresql://<hôte>:5432/postgres?sslmode=require"
+$env:SUPABASE_DB_USERNAME = "<utilisateur>"
+$env:SUPABASE_DB_PASSWORD = "<mot de passe>"
+.\mvnw.cmd spring-boot:run
+```
+
+Par défaut, le démarrage ne modifie ni les tables ni les données : il s'arrête si une table manque. Avec `$env:DEMO_SEED = "true"`, il crée les tables et colonnes manquantes et remplit seulement les tables vides. Ne jamais écrire le mot de passe dans un fichier du projet.
+
 ---
 
 ## Comptes de test
