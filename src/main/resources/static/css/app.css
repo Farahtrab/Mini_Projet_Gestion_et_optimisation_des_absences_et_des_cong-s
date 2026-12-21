@@ -10,3 +10,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   aside, header, button { display: none !important; }
   main { padding: 0 !important; }
 }
+
+/* Couleurs du calendrier absentes de design.css (maladie, naissance, décès, « Absent », légende) */
+.bg-purple-600 { background-color: #9333ea; }
+.bg-sky-600 { background-color: #0284c7; }
+.bg-amber-700 { background-color: #b45309; }
+.bg-slate-200 { background-color: #e2e8f0; }
+.size-2 { width: .5rem; height: .5rem; }

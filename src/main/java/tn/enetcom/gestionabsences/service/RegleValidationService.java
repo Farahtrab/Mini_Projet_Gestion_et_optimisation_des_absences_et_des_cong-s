@@ -174,9 +174,23 @@ public class RegleValidationService {
         LocalDate finRecherche = demande.getDateDebut().plusDays(60 + dureeCible * 2L);
         List<LocalDate> joursDisponibles = jourOuvreService.getJoursOuvres(debutRecherche, finRecherche);
 
+        // Autres demandes de l'employé, en attente ou approuvées : une période qui les
+        // chevauche serait refusée à la saisie (RG-08)
+        List<Demande> autresDemandes = demandeRepository.findByEmployeIdAndStatutIn(
+                demande.getEmploye().getId(), List.of(StatutDemande.EN_ATTENTE, StatutDemande.APPROUVEE))
+                .stream()
+                .filter(d -> !d.getId().equals(demande.getId()))
+                .toList();
+
         for (int i = 0; i <= joursDisponibles.size() - dureeCible; i++) {
             LocalDate debutCandidat = joursDisponibles.get(i);
             LocalDate finCandidat = joursDisponibles.get(i + dureeCible - 1);
+
+            boolean chevauche = autresDemandes.stream()
+                    .anyMatch(d -> !d.getDateDebut().isAfter(finCandidat) && !d.getDateFin().isBefore(debutCandidat));
+            if (chevauche) {
+                continue;
+            }
 
             Demande candidate = new Demande();
             candidate.setEmploye(demande.getEmploye());
