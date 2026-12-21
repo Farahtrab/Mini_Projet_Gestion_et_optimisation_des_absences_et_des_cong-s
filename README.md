@@ -6,6 +6,12 @@ Mini-projet ENET'Com, IDSD 2, équipe 4.
 
 ---
 
+## Vidéo de démonstration
+
+[Voir la démo sur Google Drive](https://drive.google.com/drive/folders/11WbqYl7mXPw7PJk1F45jCt1fAch-PGoL) : les 7 scénarios du sujet, puis les 5 options (`demo-gestion-absences-v3.mp4`).
+
+---
+
 ## Technologies
 
 - **Back-end** : Java 17, Spring Boot (Web, Security, Data JPA, Mail), Maven
