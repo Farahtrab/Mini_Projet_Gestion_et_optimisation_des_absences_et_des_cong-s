@@ -17,8 +17,8 @@ import tn.enetcom.gestionabsences.service.exception.RegleMetierException;
 
 /**
  * Statistiques, réservées aux managers et aux RH par SecurityConfig ; un manager ne voit que son équipe.
- * - GET /api/statistiques : tableau de la page /stats (binôme C)
- * - GET /api/statistiques/resume : chiffres détaillés par équipe, taux d'acceptation du mois et conflits (binôme A)
+ * - GET /api/statistiques : page Statistiques, chiffres par équipe, taux d'acceptation et conflits (binôme A)
+ * - GET /api/statistiques/tableau : tableau calculé par le binôme C
  */
 @RestController
 @RequestMapping("/api/statistiques")
@@ -35,15 +35,15 @@ public class StatistiquesController {
         this.acces = acces;
     }
 
-    /** Exemple : GET /api/statistiques?mois=2027-07&teamId=1 (sans teamId : toutes les équipes, RH seulement) */
-    @GetMapping
+    /** Exemple : GET /api/statistiques/tableau?mois=2027-07&teamId=1 (sans teamId : toutes les équipes, RH seulement) */
+    @GetMapping("/tableau")
     public TableauStatistiquesDto tableau(@RequestParam(required = false) String mois,
             @RequestParam(name = "teamId", required = false) Long teamId, Authentication auth) {
         return tableau.tableau(AccesDemandes.estRh(auth) ? teamId : acces.equipeDe(auth), periode(mois));
     }
 
-    /** Exemple : GET /api/statistiques/resume?mois=2027-07&equipeId=1 (equipeId : RH seulement) */
-    @GetMapping("/resume")
+    /** Exemple : GET /api/statistiques?mois=2027-07&equipeId=1 (equipeId : RH seulement) */
+    @GetMapping
     public StatistiquesDto resume(@RequestParam(required = false) String mois,
             @RequestParam(required = false) Long equipeId, Authentication auth) {
         YearMonth periode = periode(mois);

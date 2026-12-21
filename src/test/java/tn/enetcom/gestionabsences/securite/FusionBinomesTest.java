@@ -109,11 +109,11 @@ class FusionBinomesTest {
     @Test
     @DisplayName("Statistiques : un manager ne voit que son équipe, les RH toutes")
     void statistiquesParRole() throws Exception {
-        mvc.perform(get("/api/statistiques?mois=2027-07&teamId=2").with(NADIA)).andExpect(status().isOk())
+        mvc.perform(get("/api/statistiques/tableau?mois=2027-07&teamId=2").with(NADIA)).andExpect(status().isOk())
                 .andExpect(content().string(containsString("\"effectif\":5")));
-        mvc.perform(get("/api/statistiques?mois=2027-07").with(RH))
+        mvc.perform(get("/api/statistiques/tableau?mois=2027-07").with(RH))
                 .andExpect(content().string(containsString("\"effectif\":6")));
-        mvc.perform(get("/api/statistiques/resume?mois=2027-07").with(NADIA)).andExpect(status().isOk());
+        mvc.perform(get("/api/statistiques?mois=2027-07").with(NADIA)).andExpect(status().isOk());
     }
 
     @Test

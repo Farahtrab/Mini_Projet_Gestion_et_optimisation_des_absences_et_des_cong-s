@@ -2,9 +2,10 @@ import { TYPE_LABEL, addDays, dow, fmtRange, fmtTime, members, monthLabel, teamO
 import { store } from '../store.js'
 import { alertBox, avatar, badge, balanceGauge, button, card, esc, field, input, option, pageHeader, select, stat, table, td, toast } from '../ui.js'
 import { barChart, compareChart, donutChart, lineChart } from '../charts.js'
+import { TYPE_LIBELLE, etatChargement, lire } from '../serveur.js'
 
 const optimizationState = { from: '2027-08-16', to: '2027-08-20', plan: null, emptyMsg: '', running: false, applying: false, done: false }
-const statsState = { ym: '2027-07', teamId: '', type: 'all', key: '', data: null, error: '', equipes: [] }
+const statsState = { ym: '2027-07', teamId: '', type: 'all' }
 
 function resolveTeamId(team) {
   const numeric = Number(team?.id)
@@ -139,58 +140,39 @@ export function optimizationPage() {
   }
 }
 
-// Les chiffres sont relus à chaque ouverture de la page : une décision a pu être prise entre-temps.
-addEventListener('hashchange', () => { statsState.key = '' })
-
-const API_TYPE = { paid: 'CONGE_PAYE', unpaid: 'CONGE_SANS_SOLDE', sick: 'MALADIE', birth: 'CONGE_NAISSANCE', death: 'CONGE_DECES' }
-
-async function loadStats(key, teamId, ym) {
-  statsState.key = key
-  statsState.data = null
-  statsState.error = ''
-  let data = null
-  let error = ''
-  try {
-    const response = await fetch(`/api/statistiques?mois=${encodeURIComponent(ym)}${teamId === 'all' ? '' : `&teamId=${teamId}`}`)
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    data = await response.json()
-  } catch (err) {
-    console.error('Statistics API error:', err)
-    error = 'Impossible de charger les statistiques depuis la base de données.'
-  }
-  if (statsState.key !== key) return // un autre filtre a été choisi entre-temps
-  statsState.data = data
-  statsState.error = error
-  if (data) statsState.equipes = data.equipes
-  window.dispatchEvent(new Event('app:render'))
-}
+// Statistiques (M2, sprint 5) : page de la maquette branchée sur l'API de M1
+// GET /api/statistiques?mois=AAAA-MM&equipeId= (RH : toutes les équipes ou une seule ; manager : son équipe).
+const COULEURS_TYPE = { CONGE_PAYE: '#12806f', CONGE_SANS_SOLDE: '#64748b', MALADIE: '#e11d48', CONGE_NAISSANCE: '#0ea5e9', CONGE_DECES: '#f59e0b' }
 
 export function statsPage() {
-  const { db, me } = store
+  const { me } = store
   const isHr = me.role === 'hr'
-  const teamId = isHr ? statsState.teamId || 'all' : String(resolveTeamId(teamOf(db, me.teamId)))
-  const key = `${teamId}|${statsState.ym}`
-  if (statsState.key !== key) loadStats(key, teamId, statsState.ym)
-  const visibleTypes = Object.keys(TYPE_LABEL).filter((type) => statsState.type === 'all' || statsState.type === type)
-  const colors = { paid: '#12806f', unpaid: '#64748b', sick: '#e11d48', birth: '#0ea5e9', death: '#f59e0b' }
-  const controls = `${isHr ? select(option('all', 'Toutes les équipes', teamId === 'all') + statsState.equipes.map((team) => option(team.id, team.nom, teamId === String(team.id))).join(''), 'name="statsTeam"') : ''}${select(option('all', 'Tous les types', statsState.type === 'all') + Object.entries(TYPE_LABEL).map(([value, label]) => option(value, label, statsState.type === value)).join(''), 'name="statsType"')}${input(`name="statsMonth" type="month" value="${statsState.ym}" class="w-44"`)}`
-  return {
-    html: `${pageHeader('Statistiques', 'Absentéisme, acceptation des demandes et soldes, calculés depuis la base de données.', controls)}${statsState.error ? alertBox(esc(statsState.error)) : statsState.data ? statsBody(statsState.data, visibleTypes, colors) : card('<p class="text-sm text-muted">Chargement des statistiques…</p>')}`,
-    mount(root) {
-      root.querySelector('[name=statsTeam]')?.addEventListener('change', (event) => { statsState.teamId = event.target.value; window.dispatchEvent(new Event('app:render')) })
-      root.querySelector('[name=statsType]').addEventListener('change', (event) => { statsState.type = event.target.value; window.dispatchEvent(new Event('app:render')) })
-      root.querySelector('[name=statsMonth]').addEventListener('change', (event) => { if (!event.target.value) return; statsState.ym = event.target.value; window.dispatchEvent(new Event('app:render')) })
-    },
+  if (!statsState.teamId) statsState.teamId = 'all'
+  const params = new URLSearchParams({ mois: statsState.ym })
+  if (isHr && statsState.teamId !== 'all') params.set('equipeId', statsState.teamId)
+  const stats = lire(`/api/statistiques?${params}`)
+  const equipes = isHr ? lire('/api/equipes') : { data: [], erreur: '', chargement: false }
+  const choixEquipe = isHr ? select(option('all', 'Toutes les équipes', statsState.teamId === 'all') + (equipes.data || []).map((team) => option(team.id, team.nom, String(team.id) === statsState.teamId)).join(''), 'name="statsTeam"') : ''
+  const choixType = select(option('all', 'Tous les types', statsState.type === 'all') + Object.entries(TYPE_LIBELLE).map(([value, label]) => option(value, label, statsState.type === value)).join(''), 'name="statsType"')
+  const controls = `${choixEquipe}${choixType}${input(`name="statsMonth" type="month" value="${statsState.ym}" class="w-44"`)}`
+  const mount = (root) => {
+    root.querySelector('[name=statsTeam]')?.addEventListener('change', (event) => { statsState.teamId = event.target.value; window.dispatchEvent(new Event('app:render')) })
+    root.querySelector('[name=statsType]').addEventListener('change', (event) => { statsState.type = event.target.value; window.dispatchEvent(new Event('app:render')) })
+    root.querySelector('[name=statsMonth]').addEventListener('change', (event) => { if (event.target.value) { statsState.ym = event.target.value; window.dispatchEvent(new Event('app:render')) } })
   }
-}
+  const entete = pageHeader('Statistiques', 'Absentéisme, acceptation des demandes, soldes et conflits.', controls)
+  const attente = etatChargement(stats, equipes)
+  if (attente) return { html: `${entete}${card(attente)}`, mount }
 
-function statsBody(data, visibleTypes, colors) {
-  const { totalJoursAbsence: total, joursOuvresDuMois: days, tauxAbsenteisme: rate, joursParType } = data.statistiques
-  const sum = (types, field) => types.reduce((acc, type) => acc + (data.decisionsParType[API_TYPE[type]]?.[field] || 0), 0)
-  const allTypes = Object.keys(TYPE_LABEL)
-  const approved = sum(allTypes, 'approuvees')
-  const decided = approved + sum(allTypes, 'refusees')
-  const evolution = data.evolution.map((point) => ({ label: monthLabel(point.mois).slice(0, 3), value: Number(point.taux.toFixed(1)) }))
-  const balanceRows = data.soldes.map((row) => `<tr>${td(`<span class="flex items-center gap-2 font-medium">${avatar(row.nom, 24)}${esc(row.nom)}</span>`)}${td(esc(row.equipe))}${td(`${row.anciennete} an(s)`)}${td(balanceGauge(row.solde), 'min-w-40')}</tr>`).join('')
-  return `<div class="grid gap-4 sm:grid-cols-3">${stat("Jours d'absence", total, `${monthLabel(data.mois)} · ${days} jours ouvrés`)}${stat("Taux d'absentéisme", `${rate.toFixed(rate % 1 ? 1 : 0)} %`, `${total} j sur ${data.effectif} × ${days} j`)}${stat("Taux d'acceptation", decided ? `${Math.round(approved / decided * 100)} %` : '—', `${decided} demande(s) décidée(s)`)}</div><div class="mt-6 grid gap-6 xl:grid-cols-3">${card(`<h2 class="mb-4 font-bold">Répartition par type</h2>${donutChart(visibleTypes.map((type) => ({ label: TYPE_LABEL[type], value: joursParType[API_TYPE[type]] || 0, color: colors[type] })))}`)}${card(`<h2 class="mb-4 font-bold">Jours par équipe</h2>${barChart(data.joursParEquipe.map((row) => ({ label: row.equipe, value: row.jours })))}`)}${card(`<h2 class="mb-4 font-bold">Demandes acceptées / refusées</h2>${compareChart(sum(visibleTypes, 'approuvees'), sum(visibleTypes, 'refusees'))}`)}</div>${card(`<h2 class="mb-4 font-bold">Évolution du taux d'absentéisme</h2>${lineChart(evolution)}`, 'mt-6')}${card(`<h2 class="px-5 pt-5 font-bold">Soldes de congé payé restants</h2>${table(['Employé', 'Équipe', 'Ancienneté', 'Solde'], balanceRows)}`, 'mt-6', false)}`
+  const data = stats.data
+  const total = data.total
+  const types = Object.keys(TYPE_LIBELLE).filter((type) => statsState.type === 'all' || statsState.type === type)
+  const decisions = statsState.type === 'all' ? { approuvees: total.demandesApprouvees, refusees: total.demandesRefusees } : (total.decisionsParType?.[statsState.type] || { approuvees: 0, refusees: 0 })
+  const taux = (valeur) => `${Number(valeur).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`
+  const evolution = data.evolution.map((point) => ({ label: monthLabel(point.mois).slice(0, 3), value: point.tauxAbsenteisme }))
+  const balanceRows = data.soldes.map((solde) => `<tr>${td(`<span class="flex items-center gap-2 font-medium">${avatar(solde.nom, 24)}${esc(solde.nom)}</span>`)}${td(esc(solde.equipeNom))}${td(`${solde.anciennete} an(s)`)}${td(balanceGauge(Number(solde.soldeConge)), 'min-w-40')}</tr>`).join('')
+  return {
+    html: `${entete}<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">${stat("Jours d'absence", total.joursAbsence, `${monthLabel(data.mois)} · ${data.joursOuvresDuMois} jours ouvrés`)}${stat("Taux d'absentéisme", taux(total.tauxAbsenteisme), `${total.joursAbsence} j sur ${total.effectif} × ${data.joursOuvresDuMois} j`)}${stat("Taux d'acceptation", total.tauxAcceptation == null ? '—' : taux(total.tauxAcceptation), `${total.demandesApprouvees + total.demandesRefusees} demande(s) décidée(s)`)}${stat('Conflits détectés', total.conflitsDetectes, 'Cumul depuis le début', Boolean(total.conflitsDetectes))}</div><div class="mt-6 grid gap-6 xl:grid-cols-3">${card(`<h2 class="mb-4 font-bold">Répartition par type</h2>${donutChart(types.map((type) => ({ label: TYPE_LIBELLE[type], value: total.joursParType[type] || 0, color: COULEURS_TYPE[type] })))}`)}${card(`<h2 class="mb-4 font-bold">Jours par équipe</h2>${barChart(data.equipes.map((equipe) => ({ label: equipe.equipeNom, value: equipe.resume.joursAbsence })))}`)}${card(`<h2 class="mb-4 font-bold">Demandes acceptées / refusées</h2>${compareChart(decisions.approuvees, decisions.refusees)}`)}</div>${card(`<h2 class="mb-4 font-bold">Évolution du taux d'absentéisme</h2>${lineChart(evolution)}`, 'mt-6')}${card(`<h2 class="px-5 pt-5 font-bold">Soldes de congé payé restants</h2>${table(['Employé', 'Équipe', 'Ancienneté', 'Solde'], balanceRows, 'Aucun employé.')}`, 'mt-6', false)}`,
+    mount,
+  }
 }
