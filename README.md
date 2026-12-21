@@ -9,7 +9,7 @@ Mini-projet ENET'Com, IDSD 2, équipe 4.
 ## Technologies
 
 - **Back-end** : Java 17, Spring Boot (Web, Security, Data JPA, Mail), Maven
-- **Base de données** : MySQL (XAMPP)
+- **Base de données** : PostgreSQL (Supabase)
 - **Front-end** : HTML, CSS, JavaScript
 - **Sécurité** : Spring Security, mots de passe hachés avec BCrypt
 - **Mails** : MailHog (fausse boîte mail, aucun envoi réel)
@@ -21,52 +21,42 @@ Mini-projet ENET'Com, IDSD 2, équipe 4.
 À installer une seule fois :
 
 1. Java 17 ou plus récent (`java -version` pour vérifier). Maven est inclus dans le projet.
-2. [XAMPP](https://www.apachefriends.org/), pour MySQL et phpMyAdmin.
-3. [MailHog](https://github.com/mailhog/MailHog/releases), pour voir les mails envoyés.
+2. [MailHog](https://github.com/mailhog/MailHog/releases), pour voir les mails envoyés.
 
-Puis préparer la base :
+Puis préparer la base Supabase, **une seule fois pour toute l'équipe** :
 
-1. Dans XAMPP, démarrer **MySQL** et **Apache**. Ne pas démarrer Tomcat : il occupe le port 8080 de l'application.
-2. Dans phpMyAdmin (<http://localhost/phpmyadmin>), créer une base vide nommée `absences`.
-3. Lancer l'application (voir ci-dessous) : sur une base vide, elle crée les tables, les données du scénario 1 et les comptes de test.
+1. Faire une sauvegarde de la base.
+2. Dans Supabase -> **SQL Editor**, exécuter `sql/migration-supabase.sql`. Il crée la table des comptes et complète le journal des actions, sans rien supprimer.
 
-Si une ancienne base `absences` existe déjà, importer `sql/schema.sql` puis `sql/reset.sql` (efface les données).
+L'adresse et les identifiants de la base sont dans `src/main/resources/application-supabase.properties`.
 
-La connexion à MySQL (par défaut utilisateur `root`, mot de passe `0000`) se règle avec les variables d'environnement `DB_URL`, `DB_USERNAME` et `DB_PASSWORD`, ou dans `src/main/resources/application.properties`.
+Après cette étape, toute l'équipe utilise la version fusionnée : les anciennes versions écrivent dans le journal des actions que la nouvelle ne sait pas lire.
 
 ---
 
 ## Lancement
 
-1. Démarrer **MySQL** dans XAMPP.
-2. Lancer **MailHog**. Les mails se lisent sur <http://localhost:8025>.
-3. À la racine du projet :
+1. Lancer **MailHog**. Les mails se lisent sur <http://localhost:8025>.
+2. À la racine du projet, dans PowerShell :
 
-   ```bash
-   # Windows
+   ```powershell
+   $env:SPRING_PROFILES_ACTIVE = "supabase"
    .\mvnw.cmd spring-boot:run
-
-   # Mac / Linux
-   ./mvnw spring-boot:run
    ```
 
-4. Ouvrir <http://localhost:8080>. Pour arrêter : `Ctrl + C`.
+3. Ouvrir <http://localhost:8080>. Pour arrêter : `Ctrl + C`.
 
-Lancer les tests (MySQL démarré, comptes de test importés) : `.\mvnw.cmd test`
+Au démarrage, l'application ajoute les tables ou colonnes manquantes et remplit les tables **entièrement vides** avec les données du scénario 1. Le premier démarrage ajoute ainsi les 6 comptes de test.
 
-### Base Supabase (PostgreSQL)
-
-Dans PowerShell, avec les valeurs de Supabase (bouton **Connect**, **Session pooler**, port 5432) :
+**Tests** : ne pas les lancer sur la base Supabase partagée, car ils écrivent dans la base. Utiliser une base PostgreSQL locale vide :
 
 ```powershell
 $env:SPRING_PROFILES_ACTIVE = "supabase"
-$env:SUPABASE_DB_URL = "jdbc:postgresql://<hôte>:5432/postgres?sslmode=require"
-$env:SUPABASE_DB_USERNAME = "<utilisateur>"
-$env:SUPABASE_DB_PASSWORD = "<mot de passe>"
-.\mvnw.cmd spring-boot:run
+$env:SUPABASE_DB_URL = "jdbc:postgresql://localhost:5432/<base locale>"
+$env:SUPABASE_DB_USERNAME = "<utilisateur local>"
+$env:SUPABASE_DB_PASSWORD = "<mot de passe local>"
+.\mvnw.cmd test
 ```
-
-Par défaut, le démarrage ne modifie ni les tables ni les données : il s'arrête si une table manque. Avec `$env:DEMO_SEED = "true"`, il crée les tables et colonnes manquantes et remplit seulement les tables vides. Ne jamais écrire le mot de passe dans un fichier du projet.
 
 ---
 
@@ -99,7 +89,7 @@ La cloche prévient le valideur quand une demande arrive et l'employé quand la 
 
 ## Remise à zéro
 
-Pour rejouer les scénarios depuis le début, importer de nouveau `sql/reset.sql` dans la base `absences`.
+`sql/reset.sql` est écrit pour MySQL et ne fonctionne pas sur Supabase. Il sert seulement à une base MySQL locale.
 
 > **Attention :** ce script efface toutes les données de la base, puis remet les données de départ du scénario 1.
 
@@ -121,12 +111,12 @@ src/main/java/tn/enetcom/gestionabsences/
     └── notification/ # Mails et notifications de la cloche
 
 src/main/resources/
-├── application.properties  # Base de données et mails
-├── schema.sql, data.sql    # Tables et données initiales (lancés au démarrage)
+├── application.properties           # Mails
+├── application-supabase.properties  # Base de données Supabase
 ├── static/                 # CSS et JavaScript
 └── templates/              # Pages HTML
 
-sql/reset.sql               # Remise à zéro (lancé à la main)
+sql/migration-supabase.sql  # À exécuter une fois dans Supabase
 
 src/test/java/              # Tests (accès par rôle, sécurité, notifications)
 ```

@@ -19,7 +19,7 @@ public class UtilisateurDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        Utilisateur u = repo.findByEmail(email)
+        Utilisateur u = repo.findByEmailIgnoreCase(email)
             .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable : " + email));
         return User.withUsername(u.getEmail())
             .password(u.getMotDePasseHash())

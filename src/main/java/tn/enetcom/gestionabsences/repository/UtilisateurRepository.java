@@ -5,5 +5,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import tn.enetcom.gestionabsences.entity.Utilisateur;
 
 public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> {
-    Optional<Utilisateur> findByEmail(String email);
+    Optional<Utilisateur> findByEmailIgnoreCase(String email);
 }

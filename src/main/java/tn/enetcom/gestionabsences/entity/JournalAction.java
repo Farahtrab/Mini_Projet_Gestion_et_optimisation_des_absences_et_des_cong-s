@@ -21,7 +21,7 @@ public class JournalAction {
     private String auteurEmail;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 50)
     private TypeAction action;
 
     /** E-mail de l'employé concerné (sert au filtre par employé). */

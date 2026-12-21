@@ -79,7 +79,7 @@ class Scenario1Test {
                     .andExpect(jsonPath(filtre + ".soldeConge").value(e.getValue().get(1)))
                     .andExpect(jsonPath(filtre + ".dateEmbauche").value(e.getValue().get(2)));
         }
-        assertThat(utilisateurs.findByEmail(RH)).as("compte de connexion d'Omar").isPresent()
+        assertThat(utilisateurs.findByEmailIgnoreCase(RH)).as("compte de connexion d'Omar").isPresent()
                 .get().extracting(u -> u.getRole().name()).isEqualTo("RH");
     }
 
