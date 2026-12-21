@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +57,9 @@ class Scenario6Test {
             "sonia.dridi@entreprise.tn", 12,
             "paul.dubois@entreprise.tn", 5);
 
+    /** Numéro unique des références de demande créées par le test. */
+    static final AtomicInteger NUMERO = new AtomicInteger();
+
     @Autowired MockMvc mvc;
     @Autowired EmployeRepository employes;
     @Autowired ValidationRepository demandes;
@@ -78,7 +82,7 @@ class Scenario6Test {
             throws Exception {
         var employe = employes.findByEmailIgnoreCase(email).orElseThrow();
         boolean justificatif = type == TypeAbsence.MALADIE;
-        var d = demandes.saveAndFlush(new Demande("SC6-" + System.nanoTime() % 1_000_000, employe, type,
+        var d = demandes.saveAndFlush(new Demande("SC6-" + NUMERO.incrementAndGet(), employe, type,
                 LocalDate.parse(debut), LocalDate.parse(fin), new BigDecimal(duree), justificatif,
                 justificatif ? "CERTIF-SC6" : null, "Scénario 6"));
         mvc.perform(post("/api/validations/{id}/approuver", d.getId()).with(user(MANAGER).roles("MANAGER")).with(csrf()))
