@@ -20,13 +20,13 @@ INSERT INTO equipe (id, nom, effectif_minimal) VALUES
 (2, 'Ressources Humaines', 1);
 
 -- Employés du Support + Omar RH
-INSERT INTO employe (id, matricule, nom, prenom, email, date_embauche, solde_conge, actif, equipe_id) VALUES
-(1, 'EMP-001', 'Ben Salem', 'Nadia', 'nadia.manager@entreprise.tn', '2019-01-15', 18.00, TRUE, 1),
-(2, 'EMP-002', 'Martin', 'Léa', 'lea.martin@entreprise.tn', '2025-01-15', 10.00, TRUE, 1),
-(3, 'EMP-003', 'Trabelsi', 'Karim', 'karim.trabelsi@entreprise.tn', '2021-01-15', 20.00, TRUE, 1),
-(4, 'EMP-004', 'Dridi', 'Sonia', 'sonia.dridi@entreprise.tn', '2024-01-15', 12.00, TRUE, 1),
-(5, 'EMP-005', 'Dubois', 'Paul', 'paul.dubois@entreprise.tn', '2026-01-15', 5.00, TRUE, 1),
-(6, 'EMP-006', 'Gharbi', 'Omar', 'omar.rh@entreprise.tn', '2022-01-15', 25.00, TRUE, 2);
+INSERT INTO employe (id, matricule, nom, prenom, email, date_embauche, solde_conge, actif, equipe_id, role) VALUES
+(1, 'EMP-001', 'Ben Salem', 'Nadia', 'nadia.manager@entreprise.tn', '2019-01-15', 18.00, TRUE, 1, 'MANAGER'),
+(2, 'EMP-002', 'Martin', 'Léa', 'lea.martin@entreprise.tn', '2025-01-15', 10.00, TRUE, 1, 'EMPLOYE'),
+(3, 'EMP-003', 'Trabelsi', 'Karim', 'karim.trabelsi@entreprise.tn', '2021-01-15', 20.00, TRUE, 1, 'EMPLOYE'),
+(4, 'EMP-004', 'Dridi', 'Sonia', 'sonia.dridi@entreprise.tn', '2024-01-15', 12.00, TRUE, 1, 'EMPLOYE'),
+(5, 'EMP-005', 'Dubois', 'Paul', 'paul.dubois@entreprise.tn', '2026-01-15', 5.00, TRUE, 1, 'EMPLOYE'),
+(6, 'EMP-006', 'Gharbi', 'Omar', 'omar.rh@entreprise.tn', '2022-01-15', 25.00, TRUE, 2, 'RH');
 
 -- Jours fériés 2027
 INSERT INTO jour_ferie (id, date, libelle) VALUES
