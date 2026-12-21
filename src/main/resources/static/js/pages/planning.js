@@ -7,18 +7,7 @@ import { TYPE_LIBELLE, etatChargement, lire } from '../serveur.js'
 const optimizationState = { from: '2027-08-16', to: '2027-08-20', plan: null, emptyMsg: '', running: false, applying: false, done: false }
 const statsState = { ym: '2027-07', teamId: '', type: 'all' }
 
-function resolveTeamId(team) {
-  const numeric = Number(team?.id)
-  return Number.isFinite(numeric) && numeric > 0 ? numeric : 1
-}
-
-function mapApiItem(db, item) {
-  const localUser = db.users.find((u) =>
-    item.employeNom && item.employeNom.toLowerCase().includes(u.name.toLowerCase())
-  )
-  const localReq = localUser && db.reqs.find((r) =>
-    r.userId === localUser.id && r.status === 'pending' && r.start === item.dateDebut && r.end === item.dateFin
-  )
+function mapApiItem(item) {
   return {
     demandeId: item.demandeId,
     employeNom: item.employeNom,
@@ -28,13 +17,6 @@ function mapApiItem(db, item) {
     value: item.valeur,
     granted: item.granted,
     why: item.motifRefus || '',
-    req: localReq || {
-      id: item.demandeId,
-      userId: localUser?.id,
-      days: item.joursOuvres,
-      start: item.dateDebut,
-      end: item.dateFin,
-    },
   }
 }
 
@@ -46,14 +28,14 @@ export function optimizationPage() {
   const pendingRows = [...pending].sort((a, b) => a.createdAt - b.createdAt).map((request) => `<tr>${td(esc(userOf(db, request.userId)?.name), 'font-medium')}${td(esc(fmtRange(request.start, request.end)))}${td(request.days)}${td(esc(fmtTime(request.createdAt)))}</tr>`).join('')
   let result = ''
   if (optimizationState.running) result = `<div class="mt-6">${alertBox("Évaluation des priorités, des soldes et de la couverture quotidienne de l'équipe…", 'blue', 'Optimisation en cours')}</div>`
-  else if (!optimizationState.plan) result = `${optimizationState.emptyMsg ? `<div class="mt-6">${alertBox(esc(optimizationState.emptyMsg), 'amber', 'Aucune demande en attente')}</div>` : ''}${card(`<h2 class="px-5 pt-5 font-bold">Demandes concurrentes sur la période</h2>${table(['Employé', 'Période', 'Jours', 'Déposée le'], pendingRows, 'Aucune demande en attente sur cette période.')}`, 'mt-6', false)}`
+  else if (!optimizationState.plan) result = `${optimizationState.emptyMsg ? `<div class="mt-6">${alertBox(esc(optimizationState.emptyMsg), 'amber', 'Aucune demande en attente')}</div>` : ''}${card(`<h2 class="px-5 pt-5 font-bold">Demandes concurrentes sur la période</h2>${table(['Employé', 'Période', 'Jours', 'Déposée le'], pendingRows, 'Aucune demande de congé payé en attente sur cette période.')}`, 'mt-6', false)}`
   else {
     const plan = optimizationState.plan
-    const block = (title, subtitle, items, highlight) => card(`<div class="px-5 pt-5"><h2 class="font-bold">${esc(title)}</h2><p class="text-xs text-muted">${esc(subtitle)}</p></div>${table(['Employé', 'Score', 'Valeur', 'Décision'], items.map((item) => `<tr>${td(`<span class="font-medium">${esc(item.employeNom || userOf(db, item.req?.userId)?.name)}</span><span class="block text-xs text-muted">${item.days ?? item.req?.days} j · ${item.rotation ? 'rotation +5' : 'pas de rotation'}</span>`)}${td(item.score)}${td(item.value)}${td(item.granted ? badge('Accordée', 'green') : `${badge('Refusée', 'red')}<span class="mt-0.5 block text-xs text-muted">${esc(item.why)}</span>`)}</tr>`).join(''))}`, highlight ? 'ring-2 ring-brand-500/30' : '', false)
+    const block = (title, subtitle, items, highlight) => card(`<div class="px-5 pt-5"><h2 class="font-bold">${esc(title)}</h2><p class="text-xs text-muted">${esc(subtitle)}</p></div>${table(['Employé', 'Score', 'Valeur', 'Décision'], items.map((item) => `<tr>${td(`<span class="font-medium">${esc(item.employeNom)}</span><span class="block text-xs text-muted">${item.days} j · ${item.rotation ? 'rotation +5' : 'pas de rotation'}</span>`)}${td(item.score)}${td(item.value)}${td(item.granted ? badge('Accordée', 'green') : `${badge('Refusée', 'red')}<span class="mt-0.5 block text-xs text-muted">${esc(item.why)}</span>`)}</tr>`).join(''))}`, highlight ? 'ring-2 ring-brand-500/30' : '', false)
     result = `<div class="mt-6 space-y-6"><div class="grid gap-4 md:grid-cols-3">${stat('Valeur de la planification optimisée', plan.value, `${plan.items.filter((item) => item.granted).length} demande(s) accordée(s)`)}${stat("Traitement par ordre d'arrivée", plan.fifoValue, `${plan.fifo.filter((item) => item.granted).length} demande(s) accordée(s)`)}${stat('Gain', `${plan.value - plan.fifoValue >= 0 ? '+' : ''}${plan.value - plan.fifoValue}`, 'Valeur = Σ score × jours ouvrés accordés')}</div><div class="grid gap-6 xl:grid-cols-2">${block('Proposition optimisée', plan.method, plan.items, true)}${block("Comparaison : ordre d'arrivée", 'Première demande déposée, première servie', plan.fifo, false)}</div>${alertBox("La rotation vaut 1 si l'employé n'a eu aucun congé accordé le même mois l'an dernier. L'effectif minimal n'est jamais violé.", 'blue', 'Priorité = 5 × rotation + min(ancienneté, 10)')}<div class="flex justify-end gap-2">${button('Annuler', { variant: 'secondary', attrs: 'data-plan-cancel' })}${button(optimizationState.done ? 'Planification validée' : optimizationState.applying ? 'Validation…' : 'Valider la proposition', { attrs: `data-plan-apply ${optimizationState.done || optimizationState.applying ? 'disabled' : ''}` })}</div></div>`
   }
   const staffSummary = optimizationState.plan
-    ? `${optimizationState.plan.items.length} demande(s) évaluée(s) · effectif minimal ${optimizationState.plan.minStaff ?? team.minStaff}/${optimizationState.plan.totalStaff ?? members(db, team.id).length}`
+    ? `${optimizationState.plan.items.length} demande(s) évaluée(s) · effectif minimal ${optimizationState.plan.minStaff}/${optimizationState.plan.totalStaff}`
     : `${pending.length} demande(s) en attente · effectif minimal ${team.minStaff}/${members(db, team.id).length}`
   return {
     html: `${pageHeader('Planification optimisée', "En période de forte demande, accorde le maximum de demandes en respectant l'effectif minimal et l'équité entre employés.")}${card(`<div class="flex flex-wrap items-end gap-4">${field('Semaine du (lundi)', input(`name="from" type="date" value="${optimizationState.from}"`))}${field('Au', input(`name="to" type="date" value="${optimizationState.to}"`))}${button(optimizationState.running ? 'Calcul de la proposition…' : "Lancer l'optimisation", { attrs: `data-run-opt ${optimizationState.running ? 'disabled' : ''}`, iconName: 'wand' })}<p class="pb-2 text-sm text-muted">${staffSummary}</p></div>`)}${result}`,
@@ -70,7 +52,7 @@ export function optimizationPage() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              teamId: resolveTeamId(team),
+              teamId: Number(team.id),
               dateDebut: optimizationState.from,
               dateFin: optimizationState.to,
             }),
@@ -79,15 +61,11 @@ export function optimizationPage() {
           const apiPlan = await response.json()
           if (apiPlan.items && apiPlan.items.length > 0) {
             optimizationState.plan = {
-              fromBackend: true,
-              teamId: team.id,
-              from: apiPlan.dateDebut,
-              to: apiPlan.dateFin,
               totalStaff: apiPlan.effectifTotal,
               minStaff: apiPlan.effectifMinimal,
-              items: apiPlan.items.map((it) => mapApiItem(store.db, it)),
+              items: apiPlan.items.map((it) => mapApiItem(it)),
               value: apiPlan.valeurOptimisee,
-              fifo: (apiPlan.fifo || []).map((it) => mapApiItem(store.db, it)),
+              fifo: (apiPlan.fifo || []).map((it) => mapApiItem(it)),
               fifoValue: apiPlan.valeurFifo,
               method: `${apiPlan.methode || 'Algorithme glouton'} (API Spring Boot)`,
             }

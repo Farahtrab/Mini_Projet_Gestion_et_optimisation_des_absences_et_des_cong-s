@@ -85,7 +85,9 @@ class Scenario6Test {
         var d = demandes.saveAndFlush(new Demande("SC6-" + NUMERO.incrementAndGet(), employe, type,
                 LocalDate.parse(debut), LocalDate.parse(fin), new BigDecimal(duree), justificatif,
                 justificatif ? "CERTIF-SC6" : null, "Scénario 6"));
-        mvc.perform(post("/api/validations/{id}/approuver", d.getId()).with(user(MANAGER).roles("MANAGER")).with(csrf()))
+        // confirmer : le congé de Sonia passe l'équipe sous son effectif minimal (RG-09)
+        mvc.perform(post("/api/validations/{id}/approuver", d.getId()).param("confirmer", "true")
+                .with(user(MANAGER).roles("MANAGER")).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statut").value("APPROUVEE"));
     }
