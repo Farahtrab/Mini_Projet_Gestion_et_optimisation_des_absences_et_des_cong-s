@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS employe (
     date_embauche DATE NOT NULL,
     solde_conge DECIMAL(5,2) NOT NULL DEFAULT 0.00,
     actif BOOLEAN NOT NULL DEFAULT TRUE,
+    role VARCHAR(20) NOT NULL DEFAULT 'EMPLOYE',
     equipe_id BIGINT NOT NULL,
     CONSTRAINT fk_employe_equipe FOREIGN KEY (equipe_id) REFERENCES equipe(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT chk_solde_conge CHECK (solde_conge >= 0)
